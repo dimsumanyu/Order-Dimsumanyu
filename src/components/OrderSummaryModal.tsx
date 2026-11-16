@@ -1,7 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import {
   X,
-  Calendar,
   FileText,
   Printer,
   Copy,
@@ -9,18 +8,12 @@ import {
   TrendingUp,
   ShoppingBag,
   UtensilsCrossed,
-  Filter,
   DollarSign,
-  Download,
   Clock,
-  User,
   Phone
 } from 'lucide-react';
 import { OrderData, MenuItem, AppSettings } from '../types';
 import { formatRupiah } from '../utils/whatsapp';
-
-export type SummaryDatePeriod = 'today' | 'yesterday' | 'week' | 'month' | 'all' | 'custom';
-export type SummaryPeriodSelection = 'current_filter' | 'today' | 'yesterday' | 'week' | 'month' | 'all' | 'custom';
 
 export interface OrderSummaryModalProps {
   isOpen: boolean;
@@ -29,7 +22,6 @@ export interface OrderSummaryModalProps {
   filteredOrders?: OrderData[];
   menuItems?: MenuItem[];
   settings?: AppSettings;
-  initialPeriod?: SummaryDatePeriod;
   filterLabel?: string;
 }
 
@@ -192,105 +184,21 @@ export const OrderSummaryModal: React.FC<OrderSummaryModalProps> = ({
   orders = [],
   filteredOrders: filteredOrdersProp,
   menuItems = [],
-  settings,
-  initialPeriod = 'today',
   filterLabel,
 }) => {
-  const [period, setPeriod] = useState<SummaryPeriodSelection>(() => {
-    return filteredOrdersProp ? 'current_filter' : initialPeriod;
-  });
-  const [excludeCancelled, setExcludeCancelled] = useState<boolean>(true);
   const [copied, setCopied] = useState<boolean>(false);
-
-  // Auto-sync with Kelola Pesanan filter whenever modal opens
-  React.useEffect(() => {
-    if (isOpen) {
-      if (filteredOrdersProp) {
-        setPeriod('current_filter');
-      } else {
-        setPeriod(initialPeriod);
-      }
-    }
-  }, [isOpen, filteredOrdersProp, initialPeriod]);
-
-  // Custom date range state (YYYY-MM-DD)
-  const todayStr = useMemo(() => {
-    try {
-      return new Date().toISOString().split('T')[0];
-    } catch {
-      return '2026-11-03';
-    }
-  }, []);
-
-  const [customStartDate, setCustomStartDate] = useState<string>(todayStr);
-  const [customEndDate, setCustomEndDate] = useState<string>(todayStr);
 
   const safeOrders = useMemo(() => {
     return Array.isArray(orders) ? orders.filter(Boolean) : [];
   }, [orders]);
 
-  // Filter orders according to date and cancellation status
+  // Selalu otomatis mengikuti daftar pesanan yang sedang tampil di Kelola Pesanan
   const filteredOrders = useMemo(() => {
-    // If set to 'current_filter', directly use the filteredOrders from Kelola Pesanan!
-    if (period === 'current_filter' && filteredOrdersProp) {
-      if (!excludeCancelled) return filteredOrdersProp.filter(Boolean);
-      return filteredOrdersProp.filter((o) => o && o.status !== 'Dibatalkan');
+    if (Array.isArray(filteredOrdersProp)) {
+      return filteredOrdersProp.filter(Boolean);
     }
-
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-
-    const yesterday = new Date(today);
-    yesterday.setDate(yesterday.getDate() - 1);
-
-    const sevenDaysAgo = new Date(today);
-    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
-
-    const firstDayThisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-
-    return safeOrders.filter((order) => {
-      if (!order) return false;
-      if (excludeCancelled && order.status === 'Dibatalkan') {
-        return false;
-      }
-
-      const orderDate = parseDate(order.createdAt, order.id);
-      if (!orderDate) return true; // fallback keep
-
-      if (period === 'today') {
-        return (
-          orderDate.getFullYear() === today.getFullYear() &&
-          orderDate.getMonth() === today.getMonth() &&
-          orderDate.getDate() === today.getDate()
-        );
-      }
-
-      if (period === 'yesterday') {
-        return (
-          orderDate.getFullYear() === yesterday.getFullYear() &&
-          orderDate.getMonth() === yesterday.getMonth() &&
-          orderDate.getDate() === yesterday.getDate()
-        );
-      }
-
-      if (period === 'week') {
-        return orderDate >= sevenDaysAgo && orderDate <= now;
-      }
-
-      if (period === 'month') {
-        return orderDate >= firstDayThisMonth && orderDate <= now;
-      }
-
-      if (period === 'custom') {
-        if (!customStartDate && !customEndDate) return true;
-        const start = customStartDate ? new Date(`${customStartDate}T00:00:00`) : new Date(0);
-        const end = customEndDate ? new Date(`${customEndDate}T23:59:59.999`) : new Date();
-        return orderDate >= start && orderDate <= end;
-      }
-
-      return true; // 'all'
-    });
-  }, [safeOrders, filteredOrdersProp, period, excludeCancelled, customStartDate, customEndDate]);
+    return safeOrders;
+  }, [safeOrders, filteredOrdersProp]);
 
   // Calculations: Total omset, total porsi, rekap menu (Akumulasi pesanan identik)
   const summaryMetrics = useMemo(() => {
@@ -329,14 +237,8 @@ export const OrderSummaryModal: React.FC<OrderSummaryModalProps> = ({
   }, [filteredOrders, menuItems]);
 
   const periodLabel = useMemo(() => {
-    if (period === 'current_filter') return `Sesuai Kelola Pesanan (${filterLabel || 'Filter Aktif'})`;
-    if (period === 'today') return 'Hari Ini';
-    if (period === 'yesterday') return 'Kemarin';
-    if (period === 'week') return '7 Hari Terakhir';
-    if (period === 'month') return 'Bulan Ini';
-    if (period === 'custom') return `${customStartDate} s/d ${customEndDate}`;
-    return 'Semua Periode';
-  }, [period, filterLabel, customStartDate, customEndDate]);
+    return filterLabel || 'Sesuai Kelola Pesanan';
+  }, [filterLabel]);
 
   // Formatter for clipboard WhatsApp text
   const generateSummaryText = () => {
@@ -452,95 +354,19 @@ export const OrderSummaryModal: React.FC<OrderSummaryModalProps> = ({
           </div>
         </div>
 
-        {/* Filter Controls (Hidden in Print) */}
-        <div className="p-3 sm:p-4 bg-stone-50 border-b border-stone-200 space-y-3 shrink-0 print:hidden">
-          {/* Active Filter Synchronization Notice */}
-          {period === 'current_filter' && (
-            <div className="bg-emerald-50 border border-emerald-300 rounded-xl px-3 py-2 text-xs text-emerald-950 font-bold flex items-center justify-between gap-2 shadow-2xs">
-              <span className="flex items-center gap-1.5 flex-wrap">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                <span>
-                  Summary otomatis mengikuti filter Kelola Pesanan: <span className="text-emerald-700 underline underline-offset-2">{filterLabel || 'Filter Aktif'}</span> ({filteredOrders.length} Pesanan).
-                </span>
+        {/* Active Filter Synchronization Notice (Hidden in Print) */}
+        <div className="px-3 sm:px-4 py-2.5 bg-stone-50 border-b border-stone-200 shrink-0 print:hidden">
+          <div className="bg-emerald-50 border border-emerald-300 rounded-xl px-3 py-2 text-xs text-emerald-950 font-bold flex items-center justify-between gap-2 shadow-2xs">
+            <span className="flex items-center gap-1.5 flex-wrap">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+              <span>
+                Summary otomatis mengikuti filter Kelola Pesanan: <span className="text-emerald-700 underline underline-offset-2">{filterLabel || 'Filter Aktif'}</span> ({filteredOrders.length} Pesanan).
               </span>
-              <span className="text-[10px] bg-emerald-200/80 text-emerald-900 px-2 py-0.5 rounded-full font-black shrink-0">
-                Otomatis Sinkron
-              </span>
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            {/* Period Pills */}
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-[11px] font-bold text-stone-500 mr-1 flex items-center gap-1">
-                <Filter className="w-3.5 h-3.5 text-stone-400" />
-                <span>Filter:</span>
-              </span>
-
-              {(
-                [
-                  ...(filteredOrdersProp
-                    ? [
-                        {
-                          id: 'current_filter' as SummaryPeriodSelection,
-                          label: `⚡ Sesuai Kelola Pesanan (${filterLabel || 'Filter Aktif'})`,
-                        },
-                      ]
-                    : []),
-                  { id: 'today' as SummaryPeriodSelection, label: 'Hari Ini' },
-                  { id: 'yesterday' as SummaryPeriodSelection, label: 'Kemarin' },
-                  { id: 'week' as SummaryPeriodSelection, label: '7 Hari Terakhir' },
-                  { id: 'month' as SummaryPeriodSelection, label: 'Bulan Ini' },
-                  { id: 'all' as SummaryPeriodSelection, label: 'Semua Waktu' },
-                  { id: 'custom' as SummaryPeriodSelection, label: 'Pilih Tanggal' },
-                ]
-              ).map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setPeriod(item.id)}
-                  className={`px-3 py-1 rounded-xl text-xs font-bold transition cursor-pointer ${
-                    period === item.id
-                      ? 'bg-red-600 text-white shadow-xs'
-                      : 'bg-white text-stone-700 hover:bg-stone-200 border border-stone-200'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Exclude Cancelled Checkbox */}
-            <label className="flex items-center gap-2 text-xs font-bold text-stone-700 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={excludeCancelled}
-                onChange={(e) => setExcludeCancelled(e.target.checked)}
-                className="w-4 h-4 rounded text-red-600 accent-red-600 cursor-pointer"
-              />
-              <span>Abaikan Status Batal</span>
-            </label>
+            </span>
+            <span className="text-[10px] bg-emerald-200/80 text-emerald-900 px-2 py-0.5 rounded-full font-black shrink-0">
+              Otomatis Sinkron
+            </span>
           </div>
-
-          {/* Custom Date Range Picker */}
-          {period === 'custom' && (
-            <div className="flex items-center gap-2 flex-wrap pt-1 bg-white p-2.5 rounded-xl border border-stone-200 text-xs">
-              <span className="text-stone-500 font-bold">Dari:</span>
-              <input
-                type="date"
-                value={customStartDate}
-                onChange={(e) => setCustomStartDate(e.target.value)}
-                className="px-2.5 py-1 rounded-lg border border-stone-300 font-medium"
-              />
-              <span className="text-stone-500 font-bold">Sampai:</span>
-              <input
-                type="date"
-                value={customEndDate}
-                onChange={(e) => setCustomEndDate(e.target.value)}
-                className="px-2.5 py-1 rounded-lg border border-stone-300 font-medium"
-              />
-            </div>
-          )}
         </div>
 
         {/* Modal Scrollable Content */}
