@@ -7,6 +7,7 @@ interface AdminLoginModalProps {
   onClose: () => void;
   onLoginSuccess: () => void;
   settings?: AppSettings;
+  loginTarget?: 'admin' | 'cashier';
 }
 
 export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
@@ -14,6 +15,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
   onClose,
   onLoginSuccess,
   settings,
+  loginTarget = 'admin',
 }) => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -152,10 +154,12 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
             <Lock className="w-6 h-6" />
           </div>
           <h3 className="text-base font-black text-stone-900">
-            Login Admin / Pengelola
+            {loginTarget === 'cashier' ? 'Login Kasir CFD / Pengelola' : 'Login Admin / Pengelola'}
           </h3>
           <p className="text-xs text-stone-500 leading-relaxed">
-            Silakan masukkan kredensial akun pengelola untuk mengakses dashboard toko.
+            {loginTarget === 'cashier'
+              ? 'Silakan login menggunakan akun pengelola untuk membuka fitur Kasir CFD.'
+              : 'Silakan masukkan kredensial akun pengelola untuk mengakses dashboard toko.'}
           </p>
         </div>
 
@@ -248,7 +252,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
             ) : (
               <KeyRound className="w-4 h-4" />
             )}
-            <span>Masuk ke Dashboard Admin</span>
+            <span>{loginTarget === 'cashier' ? 'Masuk ke Kasir CFD' : 'Masuk ke Dashboard Admin'}</span>
           </button>
         </form>
       </div>

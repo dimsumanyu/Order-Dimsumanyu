@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   ArrowLeft,
   Receipt,
@@ -16,10 +16,12 @@ import {
   ExternalLink,
   Navigation,
   MessageCircle,
-  Info
+  Info,
+  Sparkles
 } from 'lucide-react';
 import { MenuItem, ShippingOption, PaymentMethod, OrderData, AppSettings } from '../types';
 import { formatRupiah } from '../utils/whatsapp';
+import { validateQrisPayload, generateDynamicQrisString, generateQrDataUrl } from '../utils/qris';
 import { LocationPickerModal } from './LocationPickerModal';
 
 interface CheckoutFormProps {
@@ -77,6 +79,31 @@ export const CheckoutForm: React.FC<CheckoutFormProps> = ({
   const effectiveOngkir = shippingOption === 'Diantar ke Alamat' ? Math.max(0, ongkir || 0) : 0;
   const finalTotalAmount = totalAmount + effectiveOngkir;
 
+  // Dynamic QRIS barcode for CheckoutForm
+  const [dynamicQrDataUrl, setDynamicQrDataUrl] = useState<string>('');
+  const isBaseQrisValid = useMemo(() => validateQrisPayload(settings.qrisPayload || '').valid, [settings.qrisPayload]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const generateQr = async () => {
+      if (metodeBayar !== 'QRIS' || finalTotalAmount <= 0 || !isBaseQrisValid || !settings.qrisPayload) {
+        setDynamicQrDataUrl('');
+        return;
+      }
+      try {
+        const dynamicPayload = generateDynamicQrisString(settings.qrisPayload, finalTotalAmount);
+        const dataUrl = await generateQrDataUrl(dynamicPayload, 320);
+        if (!cancelled) setDynamicQrDataUrl(dataUrl);
+      } catch {
+        if (!cancelled) setDynamicQrDataUrl('');
+      }
+    };
+    generateQr();
+    return () => {
+      cancelled = true;
+    };
+  }, [metodeBayar, finalTotalAmount, isBaseQrisValid, settings.qrisPayload]);
+
   const handleOngkirChange = (valStr: string) => {
     setOngkirInput(valStr);
     const parsed = parseInt(valStr.replace(/[^0-9]/g, ''), 10);
@@ -102,6 +129,15 @@ export const CheckoutForm: React.FC<CheckoutFormProps> = ({
   };
 
   const handleDownloadQris = async () => {
+    if (dynamicQrDataUrl) {
+      const a = document.createElement('a');
+      a.href = dynamicQrDataUrl;
+      a.download = `QRIS_DIMSUMANYU_${finalTotalAmount}.png`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      return;
+    }
     try {
       const response = await fetch(settings.qrisImageUrl, { mode: 'cors' });
       const blob = await response.blob();
@@ -548,24 +584,34 @@ export const CheckoutForm: React.FC<CheckoutFormProps> = ({
           {metodeBayar === 'QRIS' && (
             <div className="bg-stone-50 border border-stone-200 rounded-2xl p-4 space-y-3">
               <div className="text-center">
-                <span className="bg-red-100 text-red-700 text-[10px] font-black px-3 py-0.5 rounded-full uppercase tracking-wider inline-block mb-1 border border-red-200">
-                  Scan QRIS DIMSUMANYU
-                </span>
+                <div className="flex items-center justify-center gap-1.5 flex-wrap mb-1">
+                  <span className="bg-red-100 text-red-700 text-[10px] font-black px-3 py-0.5 rounded-full uppercase tracking-wider inline-block border border-red-200">
+                    Scan QRIS DIMSUMANYU
+                  </span>
+                  {dynamicQrDataUrl && (
+                    <span className="bg-emerald-100 text-emerald-800 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 border border-emerald-200">
+                      <Sparkles className="w-3 h-3" />
+                      Nominal Otomatis
+                    </span>
+                  )}
+                </div>
                 <p className="text-xs text-stone-600">
                   Total Tagihan: <b className="text-red-600 text-sm font-black">{formatRupiah(finalTotalAmount)}</b>
                 </p>
                 <p className="text-[11px] text-stone-500 mt-1 max-w-sm mx-auto">
-                  Dapat di-scan menggunakan seluruh m-banking (BCA, BRI, Mandiri, BNI, BSI) & e-wallet (GoPay, OVO, ShopeePay, Dana).
+                  {dynamicQrDataUrl
+                    ? 'Saat di-scan lewat m-banking / e-wallet, nominal tagihan otomatis terisi tanpa perlu ketik manual.'
+                    : 'Dapat di-scan menggunakan seluruh m-banking (BCA, BRI, Mandiri, BNI, BSI) & e-wallet (GoPay, OVO, ShopeePay, Dana).'}
                 </p>
               </div>
 
               <div className="flex flex-col items-center justify-center space-y-2">
                 <div className="p-2 bg-white rounded-xl border border-stone-200 shadow-sm">
                   <img
-                    src={settings.qrisImageUrl}
+                    src={dynamicQrDataUrl || settings.qrisImageUrl}
                     alt="QRIS DIMSUMANYU"
-                    className="w-44 h-44 object-contain rounded-lg"
-                    crossOrigin="anonymous"
+                    className="w-48 h-48 object-contain rounded-lg"
+                    crossOrigin={dynamicQrDataUrl ? undefined : 'anonymous'}
                   />
                 </div>
 

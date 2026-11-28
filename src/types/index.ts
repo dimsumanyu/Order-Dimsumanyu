@@ -52,6 +52,7 @@ export interface OrderData {
   sheetsSyncTimestamp?: string;
   printCount?: number;
   lastPrintedAt?: string;
+  cfdQueueNumber?: number;
 }
 
 export interface AppSettings {
@@ -62,6 +63,7 @@ export interface AppSettings {
   bankAccount: string;
   bankHolder: string;
   qrisImageUrl: string;
+  qrisPayload?: string;
   storeName: string;
   storeTagline: string;
   adminUsername?: string;

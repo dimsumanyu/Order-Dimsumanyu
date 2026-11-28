@@ -34,6 +34,7 @@ import {
 import { OrderData, MenuItem, AppSettings, OrderStatus } from '../types';
 import { formatRupiah, createWhatsAppUrl } from '../utils/whatsapp';
 import { ThermalReceiptModal } from './ThermalReceiptModal';
+import { CashierReceiptModal } from './CashierReceiptModal';
 import { FinancialReportModal } from './FinancialReportModal';
 import { PrinterSetupModal } from './PrinterSetupModal';
 import { MenuEditorModal } from './MenuEditorModal';
@@ -111,7 +112,7 @@ interface AdminPanelProps {
   onOpenSheetsGuide: () => void;
   onLogout: () => void;
   onViewStore?: () => void;
-  onMarkAsPrinted: (id: string) => Promise<void>;
+  onMarkAsPrinted: (id: string, cfdQueueNumber?: number) => Promise<void>;
   onUpdateOrder?: (updatedOrder: OrderData) => Promise<void>;
   onBatchUpdateStatus?: (ids: string[], newStatus: OrderStatus) => Promise<void>;
   isSyncing: boolean;
@@ -1897,25 +1898,45 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         </div>
       )}
 
-      {/* 🖨️ MODAL CETAK RESI THERMAL TUNGGAL (58MM) */}
-      <ThermalReceiptModal
-        isOpen={!!orderForReceipt}
-        order={orderForReceipt}
-        onClose={() => setOrderForReceipt(null)}
-        onMarkAsPrinted={async (orderId) => {
-          await onMarkAsPrinted(orderId);
-          // Keep local state in modal updated immediately with print count & timestamp
-          if (orderForReceipt && orderForReceipt.id === orderId) {
-            setOrderForReceipt({
-              ...orderForReceipt,
-              printCount: (orderForReceipt.printCount || 0) + 1,
-              lastPrintedAt: new Date().toISOString(),
-            });
-          }
-        }}
-        settings={settings}
-        menuItems={menuItems}
-      />
+      {/* 🖨️ MODAL CETAK RESI THERMAL TUNGGAL (58MM) — Otomatis pakai Resi Khusus No. Urut untuk transaksi CFD/OTR */}
+      {orderForReceipt && (orderForReceipt.id.startsWith('DAN-CFD-') || orderForReceipt.alamat === 'Kasir CFD / OTR') ? (
+        <CashierReceiptModal
+          isOpen={!!orderForReceipt}
+          order={orderForReceipt}
+          onClose={() => setOrderForReceipt(null)}
+          onMarkAsPrinted={async (orderId, cfdQueueNumber) => {
+            await onMarkAsPrinted(orderId, cfdQueueNumber);
+            if (orderForReceipt && orderForReceipt.id === orderId) {
+              setOrderForReceipt({
+                ...orderForReceipt,
+                printCount: (orderForReceipt.printCount || 0) + 1,
+                lastPrintedAt: new Date().toISOString(),
+                cfdQueueNumber: cfdQueueNumber ?? orderForReceipt.cfdQueueNumber,
+              });
+            }
+          }}
+          settings={settings}
+          menuItems={menuItems}
+        />
+      ) : (
+        <ThermalReceiptModal
+          isOpen={!!orderForReceipt}
+          order={orderForReceipt}
+          onClose={() => setOrderForReceipt(null)}
+          onMarkAsPrinted={async (orderId) => {
+            await onMarkAsPrinted(orderId);
+            if (orderForReceipt && orderForReceipt.id === orderId) {
+              setOrderForReceipt({
+                ...orderForReceipt,
+                printCount: (orderForReceipt.printCount || 0) + 1,
+                lastPrintedAt: new Date().toISOString(),
+              });
+            }
+          }}
+          settings={settings}
+          menuItems={menuItems}
+        />
+      )}
 
       {/* 🖨️ MODAL CETAK SEMUA / BANYAK RESI SEKALIGUS (BATCH PRINT 58MM) */}
       <BatchThermalReceiptModal

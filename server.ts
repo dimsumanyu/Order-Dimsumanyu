@@ -16,6 +16,7 @@ const ORDERS_FILE = path.join(DATA_DIR, 'orders.json');
 const DELETED_ORDERS_FILE = path.join(DATA_DIR, 'deleted_orders.json');
 const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
 const MENU_FILE = path.join(DATA_DIR, 'menu.json');
+const CFD_SEQ_FILE = path.join(DATA_DIR, 'cfd_seq.json');
 
 // Ensure data directory & uploads directory exist
 if (!fs.existsSync(DATA_DIR)) {
@@ -54,10 +55,64 @@ const isValidOrder = (o: any): boolean => {
   return id.startsWith('DAN-') || id.startsWith('DSM-');
 };
 
+const isRecognizedPaymentMethod = (val?: string): boolean => {
+  if (!val) return false;
+  const low = String(val).trim().toLowerCase();
+  if (!low || low === '-' || low === '—') return false;
+  if (low.includes('transaksi kasir cfd') || low.includes('transaksi cepat kasir')) return false;
+  return (
+    low.includes('qris') ||
+    low.includes('tunai') ||
+    low.includes('cash') ||
+    low.includes('cod') ||
+    low.includes('transfer')
+  );
+};
+
+const mergeRemoteOrderWithExisting = (remote: any, existing?: OrderData): OrderData => {
+  if (!existing) {
+    let metodeBayar = remote.metodeBayar;
+    const catatanUpper = String(remote.catatan || '').toUpperCase();
+    if (!isRecognizedPaymentMethod(metodeBayar)) {
+      if (catatanUpper.includes('[QRIS]') || catatanUpper.includes('(QRIS)')) {
+        metodeBayar = 'QRIS';
+      } else if (catatanUpper.includes('[TUNAI]') || catatanUpper.includes('(TUNAI)')) {
+        metodeBayar = 'Tunai (COD / Ambil di Tempat)';
+      }
+    }
+    return { ...remote, metodeBayar };
+  }
+
+  let metodeBayar = remote.metodeBayar;
+  if (!isRecognizedPaymentMethod(metodeBayar) && isRecognizedPaymentMethod(existing.metodeBayar)) {
+    metodeBayar = existing.metodeBayar;
+  } else if (!isRecognizedPaymentMethod(metodeBayar)) {
+    const catatanUpper = String(remote.catatan || existing.catatan || '').toUpperCase();
+    if (catatanUpper.includes('[QRIS]') || catatanUpper.includes('(QRIS)')) {
+      metodeBayar = 'QRIS';
+    } else if (catatanUpper.includes('[TUNAI]') || catatanUpper.includes('(TUNAI)')) {
+      metodeBayar = 'Tunai (COD / Ambil di Tempat)';
+    }
+  }
+
+  return {
+    ...remote,
+    metodeBayar,
+    cfdQueueNumber: remote.cfdQueueNumber ?? existing.cfdQueueNumber,
+    printCount: Math.max(Number(remote.printCount) || 0, Number(existing.printCount) || 0),
+    lastPrintedAt: remote.lastPrintedAt || existing.lastPrintedAt,
+    syncedToSheets: remote.syncedToSheets ?? existing.syncedToSheets,
+  };
+};
+
 let settings: AppSettings = loadJSON<AppSettings>(SETTINGS_FILE, INITIAL_SETTINGS);
 let menu: MenuItem[] = loadJSON<MenuItem[]>(MENU_FILE, INITIAL_MENU);
 let deletedOrderIds: string[] = loadJSON<string[]>(DELETED_ORDERS_FILE, []);
 let orders: OrderData[] = loadJSON<OrderData[]>(ORDERS_FILE, []).filter(o => isValidOrder(o) && !deletedOrderIds.includes(o.id));
+let cfdSeqState = loadJSON<{ nextSeq: number; resetAt?: string | null }>(CFD_SEQ_FILE, {
+  nextSeq: 1,
+  resetAt: null,
+});
 
 // Helper to push order to Google Apps Script
 async function sendToAppsScript(order: OrderData, scriptUrl: string) {
@@ -431,6 +486,7 @@ async function startServer() {
   });
 
   app.get('/api/orders', async (_req, res) => {
+    const deletedSet = new Set(deletedOrderIds);
     try {
       const targetUrl = settings.appsScriptUrl || INITIAL_SETTINGS.appsScriptUrl;
       if (targetUrl) {
@@ -444,9 +500,14 @@ async function startServer() {
         if (sheetsRes && sheetsRes.ok) {
           const json: any = await sheetsRes.json().catch(() => null);
           if (json && json.success && Array.isArray(json.orders)) {
-            const remoteOrders = json.orders.filter(isValidOrder);
+            const existingMap = new Map(orders.map((o: OrderData) => [o.id, o]));
+            const remoteOrders = json.orders
+              .filter((ro: any) => isValidOrder(ro) && !deletedSet.has(ro.id))
+              .map((ro: any) => mergeRemoteOrderWithExisting(ro, existingMap.get(ro.id)));
             const remoteIds = new Set(remoteOrders.map((o: any) => o.id));
-            const localOnly = orders.filter((o: any) => isValidOrder(o) && !remoteIds.has(o.id));
+            const localOnly = orders.filter(
+              (o: any) => isValidOrder(o) && !remoteIds.has(o.id) && !deletedSet.has(o.id)
+            );
             orders = [...remoteOrders, ...localOnly];
             saveJSON(ORDERS_FILE, orders);
           }
@@ -455,8 +516,8 @@ async function startServer() {
     } catch {
       // fallback to cached orders
     }
-    const cleanOrders = orders.filter(isValidOrder);
-    res.json({ success: true, orders: cleanOrders });
+    const cleanOrders = orders.filter((o: any) => isValidOrder(o) && !deletedSet.has(o.id));
+    res.json({ success: true, orders: cleanOrders, deletedOrderIds });
   });
 
   app.post('/api/orders', async (req, res) => {
@@ -486,7 +547,8 @@ async function startServer() {
         items: orderData.items || [],
         createdAt: orderData.createdAt || new Date().toISOString(),
         status: (orderData.status as OrderStatus) || 'Menunggu payment',
-        syncedToSheets: false
+        syncedToSheets: false,
+        cfdQueueNumber: orderData.cfdQueueNumber,
       };
 
       // 1. SAVE IMMEDIATELY to server state & disk so order is 100% persisted across all devices!
@@ -672,14 +734,43 @@ async function startServer() {
 
   app.patch('/api/orders/:id/print', (req, res) => {
     const { id } = req.params;
+    const { cfdQueueNumber } = (req.body || {}) as { cfdQueueNumber?: number };
     const order = orders.find(o => o.id === id);
     if (!order) {
       return res.status(404).json({ success: false, error: 'Pesanan tidak ditemukan' });
     }
     order.printCount = (order.printCount || 0) + 1;
     order.lastPrintedAt = new Date().toISOString();
+    if (typeof cfdQueueNumber === 'number' && cfdQueueNumber >= 1) {
+      order.cfdQueueNumber = Math.floor(cfdQueueNumber);
+    }
     saveJSON(ORDERS_FILE, orders);
-    res.json({ success: true, order, printCount: order.printCount, lastPrintedAt: order.lastPrintedAt });
+    res.json({
+      success: true,
+      order,
+      printCount: order.printCount,
+      lastPrintedAt: order.lastPrintedAt,
+      cfdQueueNumber: order.cfdQueueNumber,
+    });
+  });
+
+  // Sequential CFD receipt counter endpoints
+  app.get('/api/cfd-seq', (_req, res) => {
+    res.json({
+      success: true,
+      nextSeq: Math.max(1, Number(cfdSeqState?.nextSeq) || 1),
+      resetAt: cfdSeqState?.resetAt || null,
+    });
+  });
+
+  app.post('/api/cfd-seq', (req, res) => {
+    const raw = Number(req.body?.nextSeq);
+    const nextSeq = !isNaN(raw) && raw >= 1 ? Math.floor(raw) : 1;
+    const resetAt =
+      req.body?.resetAt !== undefined ? (req.body.resetAt || null) : cfdSeqState?.resetAt || null;
+    cfdSeqState = { nextSeq, resetAt };
+    saveJSON(CFD_SEQ_FILE, cfdSeqState);
+    res.json({ success: true, nextSeq, resetAt });
   });
 
   app.delete('/api/orders/:id', (req, res) => {
@@ -814,6 +905,38 @@ async function startServer() {
     settings = { ...settings, ...req.body };
     saveJSON(SETTINGS_FILE, settings);
     res.json({ success: true, settings });
+  });
+
+  // Safe proxy specifically for fetching the store's configured QRIS image so browser canvas can decode it without CORS issues
+  app.get('/api/qris/image-proxy', async (_req, res) => {
+    try {
+      const targetUrl = String(settings.qrisImageUrl || '').trim();
+      if (!targetUrl || !targetUrl.startsWith('https://')) {
+        return res.status(400).json({ success: false, error: 'URL QRIS belum dikonfigurasi dengan HTTPS' });
+      }
+      const parsed = new URL(targetUrl);
+      const host = parsed.hostname.toLowerCase();
+      if (host === 'localhost' || host === '127.0.0.1' || host.startsWith('10.') || host.startsWith('192.168.') || host.startsWith('169.254.')) {
+        return res.status(403).json({ success: false, error: 'Host tidak diizinkan' });
+      }
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 10000);
+      const imgRes = await fetch(targetUrl, { signal: controller.signal, redirect: 'follow' });
+      clearTimeout(timeout);
+      if (!imgRes.ok) {
+        return res.status(502).json({ success: false, error: 'Gagal mengambil gambar QRIS' });
+      }
+      const contentType = imgRes.headers.get('content-type') || 'image/jpeg';
+      if (!contentType.startsWith('image/')) {
+        return res.status(400).json({ success: false, error: 'Respon bukan gambar' });
+      }
+      const arrayBuf = await imgRes.arrayBuffer();
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.send(Buffer.from(arrayBuf));
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message || 'Gagal memuat gambar QRIS' });
+    }
   });
 
   app.post('/api/test-webhook', async (req, res) => {

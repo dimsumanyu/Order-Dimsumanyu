@@ -18,6 +18,7 @@ import { AdminLoginModal } from './components/AdminLoginModal';
 import { PWAInstallModal } from './components/PWAInstallModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { CartSummary } from './components/CartSummary';
+import { CashierCFDView } from './components/CashierCFDView';
 import { MenuItem, OrderData, AppSettings, ShippingOption, PaymentMethod, OrderStatus } from './types';
 import { INITIAL_MENU, INITIAL_SETTINGS } from './data/initialMenu';
 import { formatRupiah } from './utils/whatsapp';
@@ -147,10 +148,14 @@ export function cleanAndSanitizeMenuList(list: MenuItem[]): MenuItem[] {
 }
 
 export default function App() {
-  // Persisted Active View ('order' | 'admin') across page reloads and browser refreshes
-  const [activeView, setActiveView] = useState<'order' | 'admin'>(() => {
+  // Persisted Active View ('order' | 'admin' | 'cashier') across page reloads and browser refreshes
+  const [activeView, setActiveView] = useState<'order' | 'admin' | 'cashier'>(() => {
     try {
       const hash = typeof window !== 'undefined' ? window.location.hash.toLowerCase() : '';
+      if (hash === '#cashier' || hash === '#kasir') {
+        const isAuth = localStorage.getItem('dimsumanyu_admin_session') === 'authenticated';
+        return isAuth ? 'cashier' : 'order';
+      }
       if (hash === '#admin') {
         const isAuth = localStorage.getItem('dimsumanyu_admin_session') === 'authenticated';
         return isAuth ? 'admin' : 'order';
@@ -158,15 +163,19 @@ export default function App() {
       if (hash === '#order' || hash === '#menu') return 'order';
 
       const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+      if (searchParams && (searchParams.get('view') === 'cashier' || searchParams.get('mode') === 'cashier')) {
+        const isAuth = localStorage.getItem('dimsumanyu_admin_session') === 'authenticated';
+        return isAuth ? 'cashier' : 'order';
+      }
       if (searchParams && (searchParams.get('admin') === 'true' || searchParams.get('view') === 'admin' || searchParams.get('mode') === 'admin')) {
         const isAuth = localStorage.getItem('dimsumanyu_admin_session') === 'authenticated';
         return isAuth ? 'admin' : 'order';
       }
 
       const saved = localStorage.getItem('dimsumanyu_active_view');
-      if (saved === 'admin') {
+      if (saved === 'admin' || saved === 'cashier') {
         const isAuth = localStorage.getItem('dimsumanyu_admin_session') === 'authenticated';
-        return isAuth ? 'admin' : 'order';
+        return isAuth ? saved : 'order';
       }
       return 'order';
     } catch {
@@ -229,6 +238,10 @@ export default function App() {
             parsed.appsScriptUrl && parsed.appsScriptUrl.trim() !== ''
               ? parsed.appsScriptUrl
               : INITIAL_SETTINGS.appsScriptUrl,
+          qrisPayload:
+            parsed.qrisPayload && parsed.qrisPayload.trim() !== ''
+              ? parsed.qrisPayload
+              : INITIAL_SETTINGS.qrisPayload,
         };
       }
       return INITIAL_SETTINGS;
@@ -252,6 +265,110 @@ const isRealCustomerOrder = (o: any): boolean => {
   const idStr = String(o.id).trim();
   if (idStr.startsWith('menu-') || idStr.toLowerCase().startsWith('#menu-')) return false;
   return idStr.startsWith('DAN-') || idStr.startsWith('DSM-');
+};
+
+const isRecognizedPaymentMethod = (val?: string): boolean => {
+  if (!val) return false;
+  const low = String(val).trim().toLowerCase();
+  if (!low || low === '-' || low === '—') return false;
+  if (low.includes('transaksi kasir cfd') || low.includes('transaksi cepat kasir')) return false;
+  return (
+    low.includes('qris') ||
+    low.includes('tunai') ||
+    low.includes('cash') ||
+    low.includes('cod') ||
+    low.includes('transfer')
+  );
+};
+
+type CfdOrderMetaMap = Record<string, { metodeBayar?: PaymentMethod; cfdQueueNumber?: number }>;
+
+const loadCfdOrderMeta = (): CfdOrderMetaMap => {
+  try {
+    const raw = localStorage.getItem('dimsumanyu_cfd_order_meta');
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+};
+
+const saveCfdOrderMetaEntry = (
+  orderId: string,
+  entry: { metodeBayar?: PaymentMethod; cfdQueueNumber?: number }
+) => {
+  try {
+    const current = loadCfdOrderMeta();
+    current[orderId] = {
+      ...(current[orderId] || {}),
+      ...entry,
+    };
+    localStorage.setItem('dimsumanyu_cfd_order_meta', JSON.stringify(current));
+  } catch {}
+};
+
+const mergeRemoteOrdersWithLocal = (
+  remoteOrders: OrderData[],
+  prevOrders: OrderData[],
+  deletedSet?: Set<string>
+): OrderData[] => {
+  const effectiveDeleted = new Set<string>(deletedSet ? Array.from(deletedSet) : []);
+  try {
+    const savedDeleted = localStorage.getItem('dimsumanyu_deleted_order_ids');
+    if (savedDeleted) {
+      const parsed = JSON.parse(savedDeleted);
+      if (Array.isArray(parsed)) {
+        for (const id of parsed) {
+          if (id) effectiveDeleted.add(String(id));
+        }
+      }
+    }
+  } catch {}
+
+  const prevMap = new Map(prevOrders.map((o) => [o.id, o]));
+  const metaMap = loadCfdOrderMeta();
+  const validRemote = remoteOrders.filter(
+    (o) => isRealCustomerOrder(o) && !effectiveDeleted.has(o.id)
+  );
+  const remoteIds = new Set(validRemote.map((o) => o.id));
+
+  const mergedRemote = validRemote.map((ro) => {
+    const localMatch = prevMap.get(ro.id);
+    const meta = metaMap[ro.id];
+
+    let metodeBayar: PaymentMethod = ro.metodeBayar;
+    if (!isRecognizedPaymentMethod(metodeBayar)) {
+      if (localMatch && isRecognizedPaymentMethod(localMatch.metodeBayar)) {
+        metodeBayar = localMatch.metodeBayar;
+      } else if (meta?.metodeBayar && isRecognizedPaymentMethod(meta.metodeBayar)) {
+        metodeBayar = meta.metodeBayar;
+      } else {
+        const catatanUpper = String(ro.catatan || localMatch?.catatan || '').toUpperCase();
+        if (catatanUpper.includes('[QRIS]') || catatanUpper.includes('(QRIS)')) {
+          metodeBayar = 'QRIS';
+        } else if (catatanUpper.includes('[TUNAI]') || catatanUpper.includes('(TUNAI)')) {
+          metodeBayar = 'Tunai (COD / Ambil di Tempat)';
+        }
+      }
+    }
+
+    return {
+      ...ro,
+      metodeBayar,
+      cfdQueueNumber: ro.cfdQueueNumber ?? localMatch?.cfdQueueNumber ?? meta?.cfdQueueNumber,
+      printCount: Math.max(Number(ro.printCount) || 0, Number(localMatch?.printCount) || 0),
+      lastPrintedAt: ro.lastPrintedAt || localMatch?.lastPrintedAt,
+      syncedToSheets: ro.syncedToSheets ?? localMatch?.syncedToSheets,
+    };
+  });
+
+  const localOnly = prevOrders.filter(
+    (p) =>
+      isRealCustomerOrder(p) &&
+      !remoteIds.has(p.id) &&
+      !effectiveDeleted.has(p.id)
+  );
+
+  return [...mergedRemote, ...localOnly];
 };
 
   const [orders, setOrders] = useState<OrderData[]>(() => {
@@ -319,6 +436,7 @@ const isRealCustomerOrder = (o: any): boolean => {
     return typeof window !== 'undefined' && localStorage.getItem('dimsumanyu_admin_session') === 'authenticated';
   });
   const [showLoginModal, setShowLoginModal] = useState<boolean>(false);
+  const [pendingPostLoginView, setPendingPostLoginView] = useState<'admin' | 'cashier'>('admin');
   const [lastSyncedTime, setLastSyncedTime] = useState<Date | null>(new Date());
   const [isRefreshingOrders, setIsRefreshingOrders] = useState<boolean>(false);
   const [sheetsScriptNeedsUpdate, setSheetsScriptNeedsUpdate] = useState<boolean>(false);
@@ -594,14 +712,29 @@ const isRealCustomerOrder = (o: any): boolean => {
       })();
       const deletedSet = new Set(currentDeletedList);
 
+      // Pull server tombstones so deletions from other devices or views stay synced
+      const serverOrdersRes = await fetch('/api/orders')
+        .then(r => (r.ok && r.headers.get('content-type')?.includes('application/json') ? r.json() : null))
+        .catch(() => null);
+
+      const serverDeleted: string[] = Array.isArray(serverOrdersRes?.deletedOrderIds)
+        ? serverOrdersRes.deletedOrderIds
+        : [];
+      if (serverDeleted.length > 0) {
+        const mergedDeleted = Array.from(new Set([...currentDeletedList, ...serverDeleted]));
+        mergedDeleted.forEach(dId => deletedSet.add(dId));
+        try {
+          localStorage.setItem('dimsumanyu_deleted_order_ids', JSON.stringify(mergedDeleted));
+        } catch {}
+        setDeletedOrderIds(mergedDeleted);
+      }
+
       // 1. ALWAYS prioritize direct live fetch from Google Sheets (Central Source of Truth across all devices)
       const sheetOrders = await fetchDirectFromGoogleSheets();
       if (sheetOrders && Array.isArray(sheetOrders)) {
-        const validSheetOrders = sheetOrders.filter((o: OrderData) => isRealCustomerOrder(o) && !deletedSet.has(o.id));
         setOrders(prev => {
-          const remoteIds = new Set(validSheetOrders.map((o: OrderData) => o.id));
-          const localOnly = prev.filter(p => isRealCustomerOrder(p) && !remoteIds.has(p.id) && !deletedSet.has(p.id));
-          const merged = enrichOrdersWithMenuPricing([...validSheetOrders, ...localOnly], menuItems);
+          const combined = mergeRemoteOrdersWithLocal(sheetOrders, prev, deletedSet);
+          const merged = enrichOrdersWithMenuPricing(combined, menuItems);
           try {
             localStorage.setItem('dimsumanyu_orders', JSON.stringify(merged));
           } catch {}
@@ -612,16 +745,10 @@ const isRealCustomerOrder = (o: any): boolean => {
       }
 
       // 2. Fallback only if Google Sheets direct was unreachable (e.g. offline)
-      const resOrders = await fetch('/api/orders')
-        .then(r => (r.ok && r.headers.get('content-type')?.includes('application/json') ? r.json() : null))
-        .catch(() => null);
-
-      if (resOrders?.orders && Array.isArray(resOrders.orders) && resOrders.orders.length > 0) {
-        const validBackendOrders = resOrders.orders.filter((o: OrderData) => isRealCustomerOrder(o) && !deletedSet.has(o.id));
+      if (serverOrdersRes?.orders && Array.isArray(serverOrdersRes.orders)) {
         setOrders(prev => {
-          const remoteIds = new Set(validBackendOrders.map((o: OrderData) => o.id));
-          const localOnly = prev.filter(p => isRealCustomerOrder(p) && !remoteIds.has(p.id) && !deletedSet.has(p.id));
-          const merged = enrichOrdersWithMenuPricing([...validBackendOrders, ...localOnly], menuItems);
+          const combined = mergeRemoteOrdersWithLocal(serverOrdersRes.orders, prev, deletedSet);
+          const merged = enrichOrdersWithMenuPricing(combined, menuItems);
           try {
             localStorage.setItem('dimsumanyu_orders', JSON.stringify(merged));
           } catch {}
@@ -655,9 +782,8 @@ const isRealCustomerOrder = (o: any): boolean => {
       if (sheetOrders && Array.isArray(sheetOrders)) {
         const validSheetOrders = sheetOrders.filter((o: OrderData) => isRealCustomerOrder(o) && !deletedSet.has(o.id));
         setOrders(prev => {
-          const remoteIds = new Set(validSheetOrders.map((o: OrderData) => o.id));
-          const localOnly = prev.filter(p => isRealCustomerOrder(p) && !remoteIds.has(p.id) && !deletedSet.has(p.id));
-          const merged = enrichOrdersWithMenuPricing([...validSheetOrders, ...localOnly], menuItems);
+          const combined = mergeRemoteOrdersWithLocal(sheetOrders, prev, deletedSet);
+          const merged = enrichOrdersWithMenuPricing(combined, menuItems);
           try {
             localStorage.setItem('dimsumanyu_orders', JSON.stringify(merged));
           } catch {}
@@ -713,43 +839,61 @@ const isRealCustomerOrder = (o: any): boolean => {
         localStorage.setItem('dimsumanyu_menu', JSON.stringify(resMenu.menu));
       }
 
-      // 2. Primary: Fetch directly from Google Sheets
-      const directOrders = await fetchDirectFromGoogleSheets();
+      // 2. Fetch server orders & tombstones + direct Google Sheets in parallel
+      const [directOrders, resOrders] = await Promise.all([
+        fetchDirectFromGoogleSheets(),
+        fetch('/api/orders')
+          .then(r => (r.ok && r.headers.get('content-type')?.includes('application/json') ? r.json() : null))
+          .catch(() => null),
+      ]);
+
+      const mergedDeletedSet = new Set<string>();
+      try {
+        const localDeleted = JSON.parse(localStorage.getItem('dimsumanyu_deleted_order_ids') || '[]');
+        if (Array.isArray(localDeleted)) localDeleted.forEach((id: string) => id && mergedDeletedSet.add(id));
+      } catch {}
+      if (Array.isArray(resOrders?.deletedOrderIds)) {
+        resOrders.deletedOrderIds.forEach((id: string) => id && mergedDeletedSet.add(id));
+        const mergedDeletedArr = Array.from(mergedDeletedSet);
+        try {
+          localStorage.setItem('dimsumanyu_deleted_order_ids', JSON.stringify(mergedDeletedArr));
+        } catch {}
+        setDeletedOrderIds(mergedDeletedArr);
+      }
+
       if (directOrders && Array.isArray(directOrders)) {
-        const validDirectOrders = directOrders.filter((o: OrderData) => isRealCustomerOrder(o));
         setOrders(prev => {
-          const serverIds = new Set(validDirectOrders.map((o: OrderData) => o.id));
-          const localOnly = prev.filter(p => isRealCustomerOrder(p) && !serverIds.has(p.id));
-          const merged = enrichOrdersWithMenuPricing([...validDirectOrders, ...localOnly], menuItems);
+          const combined = mergeRemoteOrdersWithLocal(directOrders, prev, mergedDeletedSet);
+          const merged = enrichOrdersWithMenuPricing(combined, menuItems);
           try {
             localStorage.setItem('dimsumanyu_orders', JSON.stringify(merged));
           } catch {}
           return merged;
         });
         setLastSyncedTime(new Date());
-      } else {
-        // Fallback: query /api/orders
-        const resOrders = await fetch('/api/orders')
-          .then(r => (r.ok && r.headers.get('content-type')?.includes('application/json') ? r.json() : null))
-          .catch(() => null);
-        if (resOrders?.orders && Array.isArray(resOrders.orders) && resOrders.orders.length > 0) {
-          const validBackend = resOrders.orders.filter((o: OrderData) => isRealCustomerOrder(o));
-          setOrders(prev => {
-            const serverIds = new Set(validBackend.map((o: OrderData) => o.id));
-            const localOnly = prev.filter(p => isRealCustomerOrder(p) && !serverIds.has(p.id));
-            const merged = enrichOrdersWithMenuPricing([...validBackend, ...localOnly], menuItems);
-            try {
-              localStorage.setItem('dimsumanyu_orders', JSON.stringify(merged));
-            } catch {}
-            return merged;
-          });
-          setLastSyncedTime(new Date());
-        }
+      } else if (resOrders?.orders && Array.isArray(resOrders.orders) && resOrders.orders.length > 0) {
+        setOrders(prev => {
+          const combined = mergeRemoteOrdersWithLocal(resOrders.orders, prev, mergedDeletedSet);
+          const merged = enrichOrdersWithMenuPricing(combined, menuItems);
+          try {
+            localStorage.setItem('dimsumanyu_orders', JSON.stringify(merged));
+          } catch {}
+          return merged;
+        });
+        setLastSyncedTime(new Date());
       }
 
       if (resSettings?.settings) {
-        setSettings(resSettings.settings);
-        localStorage.setItem('dimsumanyu_settings', JSON.stringify(resSettings.settings));
+        const mergedSettings: AppSettings = {
+          ...INITIAL_SETTINGS,
+          ...resSettings.settings,
+          qrisPayload:
+            resSettings.settings.qrisPayload && String(resSettings.settings.qrisPayload).trim() !== ''
+              ? resSettings.settings.qrisPayload
+              : INITIAL_SETTINGS.qrisPayload,
+        };
+        setSettings(mergedSettings);
+        localStorage.setItem('dimsumanyu_settings', JSON.stringify(mergedSettings));
       }
     } catch (e) {
       console.warn('Using client-side localStorage state (resilient mode):', e);
@@ -760,8 +904,8 @@ const isRealCustomerOrder = (o: any): boolean => {
   useEffect(() => {
     fetchData();
 
-    // Auto-poll orders: every 7 seconds when Admin view is active, every 30 seconds when in customer view
-    const intervalTime = activeView === 'admin' ? 7000 : 30000;
+    // Auto-poll orders: every 7 seconds when Admin or Cashier view is active, every 30 seconds when in customer view
+    const intervalTime = activeView === 'admin' || activeView === 'cashier' ? 7000 : 30000;
     const interval = setInterval(() => {
       fetchOrdersOnly();
     }, intervalTime);
@@ -773,15 +917,31 @@ const isRealCustomerOrder = (o: any): boolean => {
     window.addEventListener('focus', handleFocus);
     document.addEventListener('visibilitychange', handleFocus);
 
-    // Check URL parameters for admin shortcut (?admin=true or ?mode=admin)
+    // Check URL parameters or initial hash for admin/cashier shortcut
     const params = new URLSearchParams(window.location.search);
-    if (params.get('admin') === 'true' || params.get('mode') === 'admin') {
+    const initialHash = window.location.hash.toLowerCase();
+    if (params.get('view') === 'cashier' || params.get('mode') === 'cashier' || initialHash === '#cashier' || initialHash === '#kasir') {
+      const isAuth = localStorage.getItem('dimsumanyu_admin_session') === 'authenticated';
+      if (isAuth) {
+        setIsAdminLoggedIn(true);
+        setActiveView('cashier');
+        fetchOrdersOnly();
+      } else {
+        setIsAdminLoggedIn(false);
+        setActiveView('order');
+        setPendingPostLoginView('cashier');
+        setShowLoginModal(true);
+      }
+    } else if (params.get('admin') === 'true' || params.get('mode') === 'admin' || initialHash === '#admin') {
       const isAuth = localStorage.getItem('dimsumanyu_admin_session') === 'authenticated';
       if (isAuth) {
         setIsAdminLoggedIn(true);
         setActiveView('admin');
         fetchOrdersOnly();
       } else {
+        setIsAdminLoggedIn(false);
+        setActiveView('order');
+        setPendingPostLoginView('admin');
         setShowLoginModal(true);
       }
     }
@@ -807,7 +967,12 @@ const isRealCustomerOrder = (o: any): boolean => {
   useEffect(() => {
     try {
       localStorage.setItem('dimsumanyu_active_view', activeView);
-      const targetHash = activeView === 'admin' ? '#admin' : '#order';
+      const targetHash =
+        activeView === 'admin'
+          ? '#admin'
+          : activeView === 'cashier'
+            ? '#cashier'
+            : '#order';
       if (window.location.hash !== targetHash) {
         window.history.replaceState(null, '', targetHash);
       }
@@ -832,12 +997,22 @@ const isRealCustomerOrder = (o: any): boolean => {
   useEffect(() => {
     const handleHashChange = () => {
       const hash = window.location.hash.toLowerCase();
-      if (hash === '#admin') {
+      if (hash === '#cashier' || hash === '#kasir') {
+        const isAuth = localStorage.getItem('dimsumanyu_admin_session') === 'authenticated';
+        if (isAuth) {
+          setIsAdminLoggedIn(true);
+          setActiveView('cashier');
+        } else {
+          setPendingPostLoginView('cashier');
+          setShowLoginModal(true);
+        }
+      } else if (hash === '#admin') {
         const isAuth = localStorage.getItem('dimsumanyu_admin_session') === 'authenticated';
         if (isAuth) {
           setIsAdminLoggedIn(true);
           setActiveView('admin');
         } else {
+          setPendingPostLoginView('admin');
           setShowLoginModal(true);
         }
       } else if (hash === '#order' || hash === '#menu' || hash === '') {
@@ -850,24 +1025,58 @@ const isRealCustomerOrder = (o: any): boolean => {
   }, []);
 
   // Admin Auth Handlers
+  const handleGuardedSetActiveView = (view: 'order' | 'admin' | 'cashier') => {
+    if (view === 'order') {
+      setActiveView('order');
+      return;
+    }
+    const hasSession = localStorage.getItem('dimsumanyu_admin_session') === 'authenticated';
+    if (isAdminLoggedIn && hasSession) {
+      setActiveView(view);
+      fetchOrdersOnly();
+    } else {
+      setIsAdminLoggedIn(false);
+      setActiveView('order');
+      setPendingPostLoginView(view);
+      setShowLoginModal(true);
+    }
+  };
+
   const handleOpenAdminLogin = () => {
-    if (isAdminLoggedIn) {
+    const hasSession = localStorage.getItem('dimsumanyu_admin_session') === 'authenticated';
+    if (isAdminLoggedIn && hasSession) {
       const nextView = activeView === 'admin' ? 'order' : 'admin';
       setActiveView(nextView);
       if (nextView === 'admin') {
         fetchOrdersOnly();
       }
     } else {
+      setIsAdminLoggedIn(false);
+      setPendingPostLoginView('admin');
+      setShowLoginModal(true);
+    }
+  };
+
+  const handleOpenCashier = () => {
+    const hasSession = localStorage.getItem('dimsumanyu_admin_session') === 'authenticated';
+    if (isAdminLoggedIn && hasSession) {
+      setActiveView('cashier');
+      fetchOrdersOnly();
+    } else {
+      setIsAdminLoggedIn(false);
+      setPendingPostLoginView('cashier');
       setShowLoginModal(true);
     }
   };
 
   const handleAdminLoginSuccess = () => {
+    const targetView = pendingPostLoginView || 'admin';
     setIsAdminLoggedIn(true);
-    localStorage.setItem('dimsumanyu_active_view', 'admin');
-    setActiveView('admin');
+    localStorage.setItem('dimsumanyu_active_view', targetView);
+    setActiveView(targetView);
+    setPendingPostLoginView('admin');
     try {
-      window.history.replaceState(null, '', '#admin');
+      window.history.replaceState(null, '', targetView === 'cashier' ? '#cashier' : '#admin');
     } catch {}
     fetchOrdersOnly();
   };
@@ -876,6 +1085,7 @@ const isRealCustomerOrder = (o: any): boolean => {
     localStorage.removeItem('dimsumanyu_admin_session');
     localStorage.setItem('dimsumanyu_active_view', 'order');
     setIsAdminLoggedIn(false);
+    setPendingPostLoginView('admin');
     setActiveView('order');
     try {
       window.history.replaceState(null, '', '#order');
@@ -1070,6 +1280,47 @@ const isRealCustomerOrder = (o: any): boolean => {
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  // Record Direct Cashier Sale (CFD / OTR) & Sync to Backend + Google Sheets
+  const handleRecordCashierOrder = async (newOrder: OrderData) => {
+    // Persist CFD payment method & metadata immediately so Google Sheets polling never overrides QRIS -> Tunai
+    saveCfdOrderMetaEntry(newOrder.id, {
+      metodeBayar: newOrder.metodeBayar,
+      cfdQueueNumber: newOrder.cfdQueueNumber,
+    });
+
+    // 1. Optimistic local state + localStorage save immediately
+    let savedOrder: OrderData = { ...newOrder };
+    setOrders(prev => {
+      const updated = [savedOrder, ...prev.filter(o => o.id !== savedOrder.id)];
+      try {
+        localStorage.setItem('dimsumanyu_orders', JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+
+    // 2. Dispatch to Google Apps Script & Backend
+    const synced = await sendDirectToAppsScript(savedOrder);
+    if (synced) {
+      const syncTime = new Date().toISOString();
+      savedOrder = { ...savedOrder, syncedToSheets: true, sheetsSyncTimestamp: syncTime };
+      setOrders(prev => {
+        const updated = prev.map(o => (o.id === savedOrder.id ? savedOrder : o));
+        try {
+          localStorage.setItem('dimsumanyu_orders', JSON.stringify(updated));
+        } catch {}
+        return updated;
+      });
+    }
+
+    try {
+      await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(savedOrder),
+      });
+    } catch {}
   };
 
   // Admin Actions
@@ -1493,6 +1744,25 @@ const isRealCustomerOrder = (o: any): boolean => {
     }
   };
 
+  const cleanupCfdMetadataForIds = (idsToRemove: string[]) => {
+    try {
+      const seqRaw = localStorage.getItem('dimsumanyu_cfd_order_seqs');
+      if (seqRaw) {
+        const seqObj = JSON.parse(seqRaw);
+        idsToRemove.forEach((oid) => delete seqObj[oid]);
+        localStorage.setItem('dimsumanyu_cfd_order_seqs', JSON.stringify(seqObj));
+      }
+    } catch {}
+    try {
+      const metaRaw = localStorage.getItem('dimsumanyu_cfd_order_meta');
+      if (metaRaw) {
+        const metaObj = JSON.parse(metaRaw);
+        idsToRemove.forEach((oid) => delete metaObj[oid]);
+        localStorage.setItem('dimsumanyu_cfd_order_meta', JSON.stringify(metaObj));
+      }
+    } catch {}
+  };
+
   const handleDeleteOrder = async (id: string) => {
     try {
       // 1. Add to tombstone deletedOrderIds list (permanently prevents Google Sheets re-polling from adding it back)
@@ -1513,7 +1783,8 @@ const isRealCustomerOrder = (o: any): boolean => {
         return updated;
       });
 
-      // 3. Clean up customer local tracking
+      // 3. Clean up customer local tracking & CFD order metadata
+      cleanupCfdMetadataForIds([id]);
       setMyOrderIds(prev => {
         const updated = prev.filter(orderId => orderId !== id);
         try {
@@ -1524,13 +1795,14 @@ const isRealCustomerOrder = (o: any): boolean => {
 
       // 4. Notify backend server
       try {
-        await fetch(`/api/orders/${id}`, { method: 'DELETE' });
+        await fetch(`/api/orders/${encodeURIComponent(id)}`, { method: 'DELETE' });
       } catch {}
 
       // 5. Notify Google Apps Script
       notifyAppsScriptDelete([id]);
     } catch (err: any) {
       console.error('Gagal menghapus pesanan:', err);
+      throw err;
     }
   };
 
@@ -1557,7 +1829,8 @@ const isRealCustomerOrder = (o: any): boolean => {
         return updated;
       });
 
-      // 3. Clean up local customer tracking IDs if any
+      // 3. Clean up local customer tracking IDs & CFD metadata
+      cleanupCfdMetadataForIds(ids);
       setMyOrderIds(prev => {
         const updated = prev.filter(id => !idSet.has(id));
         try {
@@ -1583,9 +1856,12 @@ const isRealCustomerOrder = (o: any): boolean => {
     }
   };
 
-  const handleMarkOrderAsPrinted = async (id: string) => {
+  const handleMarkOrderAsPrinted = async (id: string, cfdQueueNumber?: number) => {
     try {
       const now = new Date().toISOString();
+      if (typeof cfdQueueNumber === 'number' && cfdQueueNumber >= 1) {
+        saveCfdOrderMetaEntry(id, { cfdQueueNumber });
+      }
       setOrders(prev => {
         const updated = prev.map(o => {
           if (o.id === id) {
@@ -1593,6 +1869,9 @@ const isRealCustomerOrder = (o: any): boolean => {
               ...o,
               printCount: (o.printCount || 0) + 1,
               lastPrintedAt: now,
+              ...(typeof cfdQueueNumber === 'number' && cfdQueueNumber >= 1
+                ? { cfdQueueNumber }
+                : {}),
             };
           }
           return o;
@@ -1604,7 +1883,13 @@ const isRealCustomerOrder = (o: any): boolean => {
       });
 
       try {
-        await fetch(`/api/orders/${id}/print`, { method: 'PATCH' });
+        await fetch(`/api/orders/${id}/print`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(
+            typeof cfdQueueNumber === 'number' && cfdQueueNumber >= 1 ? { cfdQueueNumber } : {}
+          ),
+        });
       } catch {}
     } catch (err: any) {
       console.error('Gagal memperbarui status cetak:', err);
@@ -1619,10 +1904,11 @@ const isRealCustomerOrder = (o: any): boolean => {
           currentStep={currentStep}
           cartCount={cartItemCount}
           activeView={activeView}
-          setActiveView={setActiveView}
+          setActiveView={handleGuardedSetActiveView}
           pendingSyncCount={pendingSyncCount}
           isAdminLoggedIn={isAdminLoggedIn}
           onOpenAdminLogin={handleOpenAdminLogin}
+          onOpenCashier={handleOpenCashier}
           onAdminLogout={handleAdminLogout}
           onOpenTrackOrder={() => setShowTrackSearchModal(true)}
           onOpenInstallModal={() => setShowPWAInstallModal(true)}
@@ -1678,6 +1964,22 @@ const isRealCustomerOrder = (o: any): boolean => {
                 />
               )}
             </>
+          ) : activeView === 'cashier' ? (
+            /* Kasir Khusus CFD / OTR with Synced Menu & Dynamic-Nominal QRIS */
+            <CashierCFDView
+              menuItems={menuItems}
+              cart={cart}
+              onUpdateQty={handleUpdateQty}
+              onClearCart={handleClearCart}
+              orders={orders}
+              settings={settings}
+              onUpdateSettings={handleUpdateSettings}
+              onRecordOrder={handleRecordCashierOrder}
+              onDeleteOrder={handleDeleteOrder}
+              onMarkAsPrinted={handleMarkOrderAsPrinted}
+              onViewStore={() => setActiveView('order')}
+              onViewAdmin={() => setActiveView('admin')}
+            />
           ) : (
             /* Merchant Admin & Sheets Integration Panel */
             <AdminPanel
@@ -1887,9 +2189,13 @@ const isRealCustomerOrder = (o: any): boolean => {
       {/* Admin Login Modal */}
       <AdminLoginModal
         isOpen={showLoginModal}
-        onClose={() => setShowLoginModal(false)}
+        onClose={() => {
+          setShowLoginModal(false);
+          setPendingPostLoginView('admin');
+        }}
         onLoginSuccess={handleAdminLoginSuccess}
         settings={settings}
+        loginTarget={pendingPostLoginView}
       />
 
       {/* Google Sheets Integration Guide Modal */}

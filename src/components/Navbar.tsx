@@ -10,18 +10,20 @@ import {
   Lock,
   ChevronRight,
   ShieldCheck,
-  Download
+  Download,
+  QrCode
 } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
 interface NavbarProps {
   currentStep: number;
   cartCount: number;
-  activeView: 'order' | 'admin';
-  setActiveView: (view: 'order' | 'admin') => void;
+  activeView: 'order' | 'admin' | 'cashier';
+  setActiveView: (view: 'order' | 'admin' | 'cashier') => void;
   pendingSyncCount: number;
   isAdminLoggedIn: boolean;
   onOpenAdminLogin: () => void;
+  onOpenCashier: () => void;
   onAdminLogout: () => void;
   onOpenTrackOrder: () => void;
   onOpenInstallModal: () => void;
@@ -36,6 +38,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   pendingSyncCount,
   isAdminLoggedIn,
   onOpenAdminLogin,
+  onOpenCashier,
   onAdminLogout,
   onOpenTrackOrder,
   onOpenInstallModal,
@@ -49,6 +52,11 @@ export const Navbar: React.FC<NavbarProps> = ({
     onOpenAdminLogin();
   };
 
+  const handleOpenCashierTab = () => {
+    setIsMobileMenuOpen(false);
+    onOpenCashier();
+  };
+
   const handleOpenTracking = () => {
     setIsMobileMenuOpen(false);
     onOpenTrackOrder();
@@ -59,7 +67,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     onOpenInstallModal();
   };
 
-  const handleSwitchView = (view: 'order' | 'admin') => {
+  const handleSwitchView = (view: 'order' | 'admin' | 'cashier') => {
     setIsMobileMenuOpen(false);
     setActiveView(view);
   };
@@ -135,7 +143,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             {/* Desktop Quick Admin View Switcher (if logged in) */}
             {isAdminLoggedIn && (
               <div className="hidden sm:flex items-center gap-1.5">
-                {activeView === 'order' ? (
+                {activeView !== 'admin' && (
                   <button
                     onClick={() => setActiveView('admin')}
                     className="flex items-center gap-1.5 text-xs font-bold bg-stone-900 hover:bg-stone-800 text-white px-3 py-1.5 rounded-xl transition shadow-xs cursor-pointer"
@@ -146,7 +154,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                       <span className="w-2 h-2 bg-amber-500 rounded-full animate-ping" />
                     )}
                   </button>
-                ) : (
+                )}
+                {activeView !== 'order' && (
                   <button
                     onClick={() => setActiveView('order')}
                     className="flex items-center gap-1.5 text-xs font-bold bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-xl transition shadow-sm cursor-pointer"
@@ -234,10 +243,21 @@ export const Navbar: React.FC<NavbarProps> = ({
                       <span>Lihat Toko</span>
                     </button>
                   </div>
+                  <button
+                    onClick={() => handleSwitchView('cashier')}
+                    className={`w-full py-2 px-2.5 rounded-xl font-bold text-[11px] flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                      activeView === 'cashier'
+                        ? 'bg-amber-500 text-stone-950 font-black'
+                        : 'bg-stone-800 text-amber-300 hover:bg-stone-700'
+                    }`}
+                  >
+                    <QrCode className="w-3.5 h-3.5" />
+                    <span>Kasir CFD / OTR (QRIS Nominal)</span>
+                  </button>
                 </div>
               ) : null}
 
-              {/* Menu Navigasi Pelanggan (Bersih & Ramah Customer) */}
+              {/* Menu Navigasi */}
               <div className="space-y-2 pt-1">
                 {/* 1. Katalog Menu Toko */}
                 <button
@@ -264,7 +284,49 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <ChevronRight className="w-4 h-4 text-stone-400" />
                 </button>
 
-                {/* 2. Lacak Pesanan */}
+                {/* 2. Kasir CFD / OTR */}
+                <button
+                  onClick={handleOpenCashierTab}
+                  className={`w-full p-3 rounded-2xl border font-bold text-xs flex items-center justify-between transition cursor-pointer text-left ${
+                    activeView === 'cashier' && isAdminLoggedIn
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                      : 'bg-white text-stone-800 border-stone-200 hover:bg-stone-50'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                      <QrCode className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <p className="text-xs font-black text-stone-900">
+                          Kasir CFD / OTR
+                        </p>
+                        <span className="text-[9px] font-extrabold bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded uppercase">
+                          QRIS
+                        </span>
+                        {!isAdminLoggedIn && (
+                          <span className="inline-flex items-center gap-0.5 text-[9px] font-extrabold bg-stone-100 text-stone-600 border border-stone-200 px-1.5 py-0.5 rounded">
+                            <Lock className="w-2.5 h-2.5" />
+                            <span>Login</span>
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[10px] text-stone-500 font-normal">
+                        {isAdminLoggedIn
+                          ? 'Input nominal & barcode QRIS otomatis'
+                          : 'Perlu login pengelola untuk akses kasir'}
+                      </p>
+                    </div>
+                  </div>
+                  {isAdminLoggedIn ? (
+                    <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
+                  ) : (
+                    <Lock className="w-4 h-4 text-stone-400 shrink-0" />
+                  )}
+                </button>
+
+                {/* 3. Lacak Pesanan */}
                 <button
                   onClick={handleOpenTracking}
                   className="w-full bg-white hover:bg-stone-50 border border-stone-200 text-stone-800 font-bold p-3 rounded-2xl transition flex items-center justify-between cursor-pointer text-left"

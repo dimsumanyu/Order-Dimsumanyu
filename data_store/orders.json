@@ -1,5 +1,723 @@
 [
   {
+    "id": "DAN-CFD-20261128-103129",
+    "createdAt": "2026-11-28T02:31:28.000Z",
+    "nama": "Pelanggan CFD / OTR",
+    "phone": "-",
+    "opsiPengiriman": "Kasir CFD / OTR",
+    "alamat": "Kasir CFD / OTR",
+    "ongkir": 0,
+    "metodeBayar": "QRIS",
+    "catatan": "Transaksi Kasir CFD / OTR [QRIS]",
+    "rincianMenu": "1x GORENG ORIGINAL ISI 5 PCS (Rp 25.000)",
+    "items": [
+      {
+        "id": "item-0",
+        "nama": "GORENG ORIGINAL ISI 5 PCS",
+        "qty": 1,
+        "harga": 25000,
+        "subtotal": 25000
+      }
+    ],
+    "totalHarga": 25000,
+    "status": "Pesanan selesai",
+    "syncedToSheets": true
+  },
+  {
+    "id": "DAN-CFD-20261128-103119",
+    "createdAt": "2026-11-28T02:31:18.000Z",
+    "nama": "Pelanggan CFD / OTR",
+    "phone": "-",
+    "opsiPengiriman": "Kasir CFD / OTR",
+    "alamat": "Kasir CFD / OTR",
+    "ongkir": 0,
+    "metodeBayar": "QRIS",
+    "catatan": "Transaksi Kasir CFD / OTR [QRIS]",
+    "rincianMenu": "1x GORENG MENTAI ISI 5 PCS (Rp 35.000)",
+    "items": [
+      {
+        "id": "item-0",
+        "nama": "GORENG MENTAI ISI 5 PCS",
+        "qty": 1,
+        "harga": 35000,
+        "subtotal": 35000
+      }
+    ],
+    "totalHarga": 35000,
+    "status": "Pesanan selesai",
+    "syncedToSheets": true
+  },
+  {
+    "id": "DAN-20261108-121055",
+    "createdAt": "2026-11-08T04:10:56.000Z",
+    "nama": "Zea Erikk",
+    "phone": "-",
+    "opsiPengiriman": "Telaga Sari, Balikpapan",
+    "alamat": "Telaga Sari, Balikpapan",
+    "ongkir": 10000,
+    "metodeBayar": "-",
+    "catatan": "-",
+    "rincianMenu": "1x MIX MENTAI ISI 6 PCS\n(3 Pcs Kukus Mentai + 3 Pcs Goreng Mentai) (Rp 34.000)",
+    "items": [
+      {
+        "id": "item-0",
+        "nama": "MIX MENTAI ISI 6 PCS 3 Pcs Kukus Mentai + 3 Pcs Goreng Mentai)",
+        "qty": 1,
+        "harga": 34000,
+        "subtotal": 34000
+      }
+    ],
+    "totalHarga": 44000,
+    "status": "Pesanan selesai",
+    "syncedToSheets": true
+  },
+  {
+    "id": "DAN-20261108-120610",
+    "createdAt": "2026-11-08T04:06:11.000Z",
+    "nama": "Zea Erik",
+    "phone": "-",
+    "opsiPengiriman": "Telaga Sari, Balikpapan",
+    "alamat": "Telaga Sari, Balikpapan",
+    "ongkir": 10000,
+    "metodeBayar": "-",
+    "catatan": "-",
+    "rincianMenu": "1x MIX GORENG ISI 6 PCS\n(3 Pcs Goreng Ori + 3 Pcs Goreng Mentai) (Rp 34.000)",
+    "items": [
+      {
+        "id": "item-0",
+        "nama": "MIX GORENG ISI 6 PCS 3 Pcs Goreng Ori + 3 Pcs Goreng Mentai)",
+        "qty": 1,
+        "harga": 34000,
+        "subtotal": 34000
+      }
+    ],
+    "totalHarga": 44000,
+    "status": "Pesanan selesai",
+    "syncedToSheets": true
+  },
+  {
+    "id": "DAN-20261108-120532",
+    "createdAt": "2026-11-08T04:05:34.000Z",
+    "nama": "Heriyana Ulfa",
+    "phone": "-",
+    "opsiPengiriman": "Telaga Sari, Balikpapan",
+    "alamat": "Telaga Sari, Balikpapan",
+    "ongkir": 15000,
+    "metodeBayar": "-",
+    "catatan": "-",
+    "rincianMenu": "1x MIX MENTAI ISI 6 PCS\n(3 Pcs Kukus Mentai + 3 Pcs Goreng Mentai) (Rp 34.000)",
+    "items": [
+      {
+        "id": "item-0",
+        "nama": "MIX MENTAI ISI 6 PCS 3 Pcs Kukus Mentai + 3 Pcs Goreng Mentai)",
+        "qty": 1,
+        "harga": 34000,
+        "subtotal": 34000
+      }
+    ],
+    "totalHarga": 49000,
+    "status": "Pesanan selesai",
+    "syncedToSheets": true
+  },
+  {
+    "id": "DAN-20261108-120439",
+    "createdAt": "2026-11-08T04:04:40.000Z",
+    "nama": "Ertha",
+    "phone": "-",
+    "opsiPengiriman": "Telaga Sari, Balikpapan",
+    "alamat": "Telaga Sari, Balikpapan",
+    "ongkir": 12000,
+    "metodeBayar": "-",
+    "catatan": "-",
+    "rincianMenu": "1x FAMILY MIX PLATTER ISI 16 PCS\n(4 Kukus Ori + 4 Kukus Mentai + 4 Pcs Goreng Ori + 4 Pcs Goreng Mentai) (Rp 88.000)",
+    "items": [
+      {
+        "id": "item-0",
+        "nama": "FAMILY MIX PLATTER ISI 16 PCS 4 Kukus Ori + 4 Kukus Mentai + 4 Pcs Goreng Ori + 4 Pcs Goreng Mentai)",
+        "qty": 1,
+        "harga": 88000,
+        "subtotal": 88000
+      }
+    ],
+    "totalHarga": 100000,
+    "status": "Pesanan selesai",
+    "syncedToSheets": true
+  },
+  {
+    "id": "DAN-20261108-120404",
+    "createdAt": "2026-11-08T04:04:05.000Z",
+    "nama": "Ning Naning",
+    "phone": "-",
+    "opsiPengiriman": "Telaga Sari, Balikpapan",
+    "alamat": "Telaga Sari, Balikpapan",
+    "ongkir": 15000,
+    "metodeBayar": "-",
+    "catatan": "-",
+    "rincianMenu": "1x GORENG MENTAI ISI 5 PCS (Rp 35.000)",
+    "items": [
+      {
+        "id": "item-0",
+        "nama": "GORENG MENTAI ISI 5 PCS",
+        "qty": 1,
+        "harga": 35000,
+        "subtotal": 35000
+      }
+    ],
+    "totalHarga": 50000,
+    "status": "Pesanan selesai",
+    "syncedToSheets": true
+  },
+  {
+    "id": "DAN-20261108-120321",
+    "createdAt": "2026-11-08T04:03:22.000Z",
+    "nama": "Sekar",
+    "phone": "-",
+    "opsiPengiriman": "Telaga Sari, Balikpapan",
+    "alamat": "Telaga Sari, Balikpapan",
+    "ongkir": 0,
+    "metodeBayar": "-",
+    "catatan": "-",
+    "rincianMenu": "2x KUKUS MENTAI ISI 8 PCS (Rp 86.000)",
+    "items": [
+      {
+        "id": "item-0",
+        "nama": "KUKUS MENTAI ISI 8 PCS",
+        "qty": 2,
+        "harga": 86000,
+        "subtotal": 172000
+      }
+    ],
+    "totalHarga": 96000,
+    "status": "Pesanan selesai",
+    "syncedToSheets": true
+  },
+  {
+    "id": "DAN-20261108-080547",
+    "createdAt": "2026-11-08T00:05:48.000Z",
+    "nama": "Nirmala",
+    "phone": "-",
+    "opsiPengiriman": "Telaga Sari, Balikpapan",
+    "alamat": "Telaga Sari, Balikpapan",
+    "ongkir": 10000,
+    "metodeBayar": "-",
+    "catatan": "-",
+    "rincianMenu": "1x FAMILY MIX PLATTER ISI 16 PCS\n(4 Kukus Ori + 4 Kukus Mentai + 4 Pcs Goreng Ori + 4 Pcs Goreng Mentai) (Rp 88.000)",
+    "items": [
+      {
+        "id": "item-0",
+        "nama": "FAMILY MIX PLATTER ISI 16 PCS 4 Kukus Ori + 4 Kukus Mentai + 4 Pcs Goreng Ori + 4 Pcs Goreng Mentai)",
+        "qty": 1,
+        "harga": 88000,
+        "subtotal": 88000
+      }
+    ],
+    "totalHarga": 98000,
+    "status": "Pesanan selesai",
+    "syncedToSheets": true
+  },
+  {
+    "id": "DAN-20261108-080344",
+    "createdAt": "2026-11-08T00:03:44.000Z",
+    "nama": "Nenk Herna",
+    "phone": "-",
+    "opsiPengiriman": "Telaga Sari, Balikpapan",
+    "alamat": "Telaga Sari, Balikpapan",
+    "ongkir": 10000,
+    "metodeBayar": "-",
+    "catatan": "-",
+    "rincianMenu": "1x MIX KUKUS ISI 6 PCS\n(3 Pcs Kukus Ori + 3 Pcs Kukus Mentai) (Rp 29.000)\n1x MIX GORENG ISI 6 PCS\n(3 Pcs Goreng Ori + 3 Pcs Goreng Mentai) (Rp 34.000)",
+    "items": [
+      {
+        "id": "item-0",
+        "nama": "MIX KUKUS ISI 6 PCS 3 Pcs Kukus Ori + 3 Pcs Kukus Mentai)",
+        "qty": 1,
+        "harga": 29000,
+        "subtotal": 29000
+      },
+      {
+        "id": "item-1",
+        "nama": "MIX GORENG ISI 6 PCS 3 Pcs Goreng Ori + 3 Pcs Goreng Mentai)",
+        "qty": 1,
+        "harga": 34000,
+        "subtotal": 34000
+      }
+    ],
+    "totalHarga": 73000,
+    "status": "Pesanan selesai",
+    "syncedToSheets": true
+  },
+  {
+    "id": "DAN-20261108-074005",
+    "createdAt": "2026-11-07T23:40:06.000Z",
+    "nama": "Sadiyah",
+    "phone": "-",
+    "opsiPengiriman": "Telaga Sari, Balikpapan",
+    "alamat": "Telaga Sari, Balikpapan",
+    "ongkir": 0,
+    "metodeBayar": "-",
+    "catatan": "-",
+    "rincianMenu": "2x DIMSUM REQUEST (Rp 90.000)",
+    "items": [
+      {
+        "id": "item-0",
+        "nama": "DIMSUM REQUEST",
+        "qty": 2,
+        "harga": 90000,
+        "subtotal": 180000
+      }
+    ],
+    "totalHarga": 100000,
+    "status": "Pesanan selesai",
+    "syncedToSheets": true
+  },
+  {
+    "id": "DAN-20261108-073927",
+    "createdAt": "2026-11-07T23:39:28.000Z",
+    "nama": "Intan",
+    "phone": "-",
+    "opsiPengiriman": "Telaga Sari, Balikpapan",
+    "alamat": "Telaga Sari, Balikpapan",
+    "ongkir": 0,
+    "metodeBayar": "-",
+    "catatan": "-",
+    "rincianMenu": "1x KUKUS MENTAI ISI 8 PCS (Rp 43.000)\n1x KUKUS ORIGINAL ISI 6 PCS (Rp 25.000)\n2x DIMSUM GORENG MENTAI SATUAN (Rp 15.000)",
+    "items": [
+      {
+        "id": "item-0",
+        "nama": "KUKUS MENTAI ISI 8 PCS",
+        "qty": 1,
+        "harga": 43000,
+        "subtotal": 43000
+      },
+      {
+        "id": "item-1",
+        "nama": "KUKUS ORIGINAL ISI 6 PCS",
+        "qty": 1,
+        "harga": 25000,
+        "subtotal": 25000
+      },
+      {
+        "id": "item-2",
+        "nama": "DIMSUM GORENG MENTAI SATUAN",
+        "qty": 2,
+        "harga": 15000,
+        "subtotal": 30000
+      }
+    ],
+    "totalHarga": 93000,
+    "status": "Pesanan selesai",
+    "syncedToSheets": true
+  },
+  {
+    "id": "DAN-20261108-073832",
+    "createdAt": "2026-11-07T23:38:33.000Z",
+    "nama": "Tri Ramadani",
+    "phone": "-",
+    "opsiPengiriman": "Telaga Sari, Balikpapan",
+    "alamat": "Telaga Sari, Balikpapan",
+    "ongkir": 10000,
+    "metodeBayar": "-",
+    "catatan": "-",
+    "rincianMenu": "1x DIMSUM REQUEST (Rp 45.000)",
+    "items": [
+      {
+        "id": "item-0",
+        "nama": "DIMSUM REQUEST",
+        "qty": 1,
+        "harga": 45000,
+        "subtotal": 45000
+      }
+    ],
+    "totalHarga": 55000,
+    "status": "Pesanan selesai",
+    "syncedToSheets": true
+  },
+  {
+    "id": "DAN-20261108-073751",
+    "createdAt": "2026-11-07T23:37:52.000Z",
+    "nama": "Devi",
+    "phone": "-",
+    "opsiPengiriman": "Telaga Sari, Balikpapan",
+    "alamat": "Telaga Sari, Balikpapan",
+    "ongkir": 10000,
+    "metodeBayar": "-",
+    "catatan": "-",
+    "rincianMenu": "1x KUKUS MENTAI ISI 6 PCS (Rp 32.000)",
+    "items": [
+      {
+        "id": "item-0",
+        "nama": "KUKUS MENTAI ISI 6 PCS",
+        "qty": 1,
+        "harga": 32000,
+        "subtotal": 32000
+      }
+    ],
+    "totalHarga": 42000,
+    "status": "Pesanan selesai",
+    "syncedToSheets": true
+  },
+  {
+    "id": "DAN-20261108-073721",
+    "createdAt": "2026-11-07T23:37:22.000Z",
+    "nama": "Mba Cua",
+    "phone": "-",
+    "opsiPengiriman": "Telaga Sari, Balikpapan",
+    "alamat": "Telaga Sari, Balikpapan",
+    "ongkir": 0,
+    "metodeBayar": "-",
+    "catatan": "-",
+    "rincianMenu": "1x FAMILY MIX PLATTER ISI 16 PCS\n(4 Kukus Ori + 4 Kukus Mentai + 4 Pcs Goreng Ori + 4 Pcs Goreng Mentai) (Rp 88.000)\n2x DIMSUM KUKUS MENTAI SATUAN (Rp 12.000)",
+    "items": [
+      {
+        "id": "item-0",
+        "nama": "FAMILY MIX PLATTER ISI 16 PCS 4 Kukus Ori + 4 Kukus Mentai + 4 Pcs Goreng Ori + 4 Pcs Goreng Mentai)",
+        "qty": 1,
+        "harga": 88000,
+        "subtotal": 88000
+      },
+      {
+        "id": "item-1",
+        "nama": "DIMSUM KUKUS MENTAI SATUAN",
+        "qty": 2,
+        "harga": 12000,
+        "subtotal": 24000
+      }
+    ],
+    "totalHarga": 110000,
+    "status": "Pesanan selesai",
+    "syncedToSheets": true
+  },
+  {
+    "id": "DAN-20261107-222554",
+    "createdAt": "2026-11-07T14:25:55.000Z",
+    "nama": "Bu Nur Ahe",
+    "phone": "-",
+    "opsiPengiriman": "Telaga Sari, Balikpapan",
+    "alamat": "Telaga Sari, Balikpapan",
+    "ongkir": 10000,
+    "metodeBayar": "-",
+    "catatan": "-",
+    "rincianMenu": "1x MIX MENTAI ISI 8 PCS\n(4 Pcs Kukus Mentai + 4 Pcs Goreng Mentai) (Rp 47.000)",
+    "items": [
+      {
+        "id": "item-0",
+        "nama": "MIX MENTAI ISI 8 PCS 4 Pcs Kukus Mentai + 4 Pcs Goreng Mentai)",
+        "qty": 1,
+        "harga": 47000,
+        "subtotal": 47000
+      }
+    ],
+    "totalHarga": 57000,
+    "status": "Pesanan selesai",
+    "syncedToSheets": true
+  },
+  {
+    "id": "DAN-20261107-222513",
+    "createdAt": "2026-11-07T14:25:14.000Z",
+    "nama": "Aging",
+    "phone": "-",
+    "opsiPengiriman": "Telaga Sari, Balikpapan",
+    "alamat": "Telaga Sari, Balikpapan",
+    "ongkir": 10000,
+    "metodeBayar": "-",
+    "catatan": "-",
+    "rincianMenu": "1x KUKUS MENTAI ISI 6 PCS (Rp 32.000)",
+    "items": [
+      {
+        "id": "item-0",
+        "nama": "KUKUS MENTAI ISI 6 PCS",
+        "qty": 1,
+        "harga": 32000,
+        "subtotal": 32000
+      }
+    ],
+    "totalHarga": 42000,
+    "status": "Pesanan selesai",
+    "syncedToSheets": true
+  },
+  {
+    "id": "DAN-20261107-222443",
+    "createdAt": "2026-11-07T14:24:44.000Z",
+    "nama": "Bu Salmah",
+    "phone": "-",
+    "opsiPengiriman": "Telaga Sari, Balikpapan",
+    "alamat": "Telaga Sari, Balikpapan",
+    "ongkir": 10000,
+    "metodeBayar": "-",
+    "catatan": "-",
+    "rincianMenu": "1x FAMILY MIX PLATTER ISI 16 PCS\n(4 Kukus Ori + 4 Kukus Mentai + 4 Pcs Goreng Ori + 4 Pcs Goreng Mentai) (Rp 88.000)",
+    "items": [
+      {
+        "id": "item-0",
+        "nama": "FAMILY MIX PLATTER ISI 16 PCS 4 Kukus Ori + 4 Kukus Mentai + 4 Pcs Goreng Ori + 4 Pcs Goreng Mentai)",
+        "qty": 1,
+        "harga": 88000,
+        "subtotal": 88000
+      }
+    ],
+    "totalHarga": 98000,
+    "status": "Pesanan selesai",
+    "syncedToSheets": true
+  },
+  {
+    "id": "DAN-20261107-222218",
+    "createdAt": "2026-11-07T14:22:19.000Z",
+    "nama": "Mba Risma",
+    "phone": "-",
+    "opsiPengiriman": "Telaga Sari, Balikpapan",
+    "alamat": "Telaga Sari, Balikpapan",
+    "ongkir": 10000,
+    "metodeBayar": "-",
+    "catatan": "-",
+    "rincianMenu": "1x MIX MENTAI ISI 6 PCS\n(3 Pcs Kukus Mentai + 3 Pcs Goreng Mentai) (Rp 34.000)\n1x GORENG ORIGINAL ISI 5 PCS (Rp 25.000)\n1x KUKUS ORIGINAL ISI 6 PCS (Rp 25.000)\n1x GORENG MENTAI ISI 5 PCS (Rp 35.000)",
+    "items": [
+      {
+        "id": "item-0",
+        "nama": "MIX MENTAI ISI 6 PCS 3 Pcs Kukus Mentai + 3 Pcs Goreng Mentai)",
+        "qty": 1,
+        "harga": 34000,
+        "subtotal": 34000
+      },
+      {
+        "id": "item-1",
+        "nama": "GORENG ORIGINAL ISI 5 PCS",
+        "qty": 1,
+        "harga": 25000,
+        "subtotal": 25000
+      },
+      {
+        "id": "item-2",
+        "nama": "KUKUS ORIGINAL ISI 6 PCS",
+        "qty": 1,
+        "harga": 25000,
+        "subtotal": 25000
+      },
+      {
+        "id": "item-3",
+        "nama": "GORENG MENTAI ISI 5 PCS",
+        "qty": 1,
+        "harga": 35000,
+        "subtotal": 35000
+      }
+    ],
+    "totalHarga": 129000,
+    "status": "Pesanan selesai",
+    "syncedToSheets": true
+  },
+  {
+    "id": "DAN-20261107-222123",
+    "createdAt": "2026-11-07T14:21:24.000Z",
+    "nama": "Chicie",
+    "phone": "-",
+    "opsiPengiriman": "Telaga Sari, Balikpapan",
+    "alamat": "Telaga Sari, Balikpapan",
+    "ongkir": 10000,
+    "metodeBayar": "-",
+    "catatan": "-",
+    "rincianMenu": "1x MINI MIX PLATTER ISI 8 PCS\n(2 Kukus Ori + 2 Kukus Mentai + 2 Pcs Goreng Ori + 2 Pcs Goreng Mentai) (Rp 42.000)",
+    "items": [
+      {
+        "id": "item-0",
+        "nama": "MINI MIX PLATTER ISI 8 PCS 2 Kukus Ori + 2 Kukus Mentai + 2 Pcs Goreng Ori + 2 Pcs Goreng Mentai)",
+        "qty": 1,
+        "harga": 42000,
+        "subtotal": 42000
+      }
+    ],
+    "totalHarga": 52000,
+    "status": "Pesanan selesai",
+    "syncedToSheets": true
+  },
+  {
+    "id": "DAN-20261107-222040",
+    "createdAt": "2026-11-07T14:20:41.000Z",
+    "nama": "Febriana",
+    "phone": "-",
+    "opsiPengiriman": "Telaga Sari, Balikpapan",
+    "alamat": "Telaga Sari, Balikpapan",
+    "ongkir": 0,
+    "metodeBayar": "-",
+    "catatan": "-",
+    "rincianMenu": "2x KUKUS MENTAI ISI 8 PCS (Rp 86.000)",
+    "items": [
+      {
+        "id": "item-0",
+        "nama": "KUKUS MENTAI ISI 8 PCS",
+        "qty": 2,
+        "harga": 86000,
+        "subtotal": 172000
+      }
+    ],
+    "totalHarga": 96000,
+    "status": "Pesanan selesai",
+    "syncedToSheets": true
+  },
+  {
+    "id": "DAN-20261107-221951",
+    "createdAt": "2026-11-07T14:19:53.000Z",
+    "nama": "Fatma",
+    "phone": "-",
+    "opsiPengiriman": "Telaga Sari, Balikpapan",
+    "alamat": "Telaga Sari, Balikpapan",
+    "ongkir": 10000,
+    "metodeBayar": "-",
+    "catatan": "-",
+    "rincianMenu": "1x KUKUS ORIGINAL ISI 6 PCS (Rp 25.000)\n1x KUKUS MENTAI ISI 6 PCS (Rp 32.000)",
+    "items": [
+      {
+        "id": "item-0",
+        "nama": "KUKUS ORIGINAL ISI 6 PCS",
+        "qty": 1,
+        "harga": 25000,
+        "subtotal": 25000
+      },
+      {
+        "id": "item-1",
+        "nama": "KUKUS MENTAI ISI 6 PCS",
+        "qty": 1,
+        "harga": 32000,
+        "subtotal": 32000
+      }
+    ],
+    "totalHarga": 67000,
+    "status": "Pesanan selesai",
+    "syncedToSheets": true
+  },
+  {
+    "id": "DAN-20261107-221922",
+    "createdAt": "2026-11-07T14:19:23.000Z",
+    "nama": "Bu Rahma",
+    "phone": "-",
+    "opsiPengiriman": "Telaga Sari, Balikpapan",
+    "alamat": "Telaga Sari, Balikpapan",
+    "ongkir": 10000,
+    "metodeBayar": "-",
+    "catatan": "-",
+    "rincianMenu": "1x MIX KUKUS FAMILY ISI 16 PCS\n(8 Pcs Kukus Ori + 8 Pcs Kukus Mentai) (Rp 82.000)",
+    "items": [
+      {
+        "id": "item-0",
+        "nama": "MIX KUKUS FAMILY ISI 16 PCS 8 Pcs Kukus Ori + 8 Pcs Kukus Mentai)",
+        "qty": 1,
+        "harga": 82000,
+        "subtotal": 82000
+      }
+    ],
+    "totalHarga": 92000,
+    "status": "Pesanan selesai",
+    "syncedToSheets": true
+  },
+  {
+    "id": "DAN-20261107-221318",
+    "createdAt": "2026-11-07T14:13:19.000Z",
+    "nama": "Azizah",
+    "phone": "-",
+    "opsiPengiriman": "Diantar ke Alamat",
+    "alamat": "Jalan Marsma Iswahyudi, Sepinggan Raya, Balikpapan",
+    "ongkir": 10000,
+    "metodeBayar": "-",
+    "catatan": "-",
+    "rincianMenu": "1x MIX MENTAI ISI 6 PCS\n(3 Pcs Kukus Mentai + 3 Pcs Goreng Mentai) (Rp 34.000)",
+    "items": [
+      {
+        "id": "item-0",
+        "nama": "MIX MENTAI ISI 6 PCS 3 Pcs Kukus Mentai + 3 Pcs Goreng Mentai)",
+        "qty": 1,
+        "harga": 34000,
+        "subtotal": 34000
+      }
+    ],
+    "totalHarga": 44000,
+    "status": "Pesanan selesai",
+    "syncedToSheets": true
+  },
+  {
+    "id": "DAN-20261107-221237",
+    "createdAt": "2026-11-07T14:12:38.000Z",
+    "nama": "Ratih",
+    "phone": "-",
+    "opsiPengiriman": "Diantar ke Alamat",
+    "alamat": "Jalan Marsma Iswahyudi, Sepinggan Raya, Balikpapan",
+    "ongkir": 10000,
+    "metodeBayar": "-",
+    "catatan": "-",
+    "rincianMenu": "1x MIX KUKUS FAMILY ISI 16 PCS\n(8 Pcs Kukus Ori + 8 Pcs Kukus Mentai) (Rp 82.000)",
+    "items": [
+      {
+        "id": "item-0",
+        "nama": "MIX KUKUS FAMILY ISI 16 PCS 8 Pcs Kukus Ori + 8 Pcs Kukus Mentai)",
+        "qty": 1,
+        "harga": 82000,
+        "subtotal": 82000
+      }
+    ],
+    "totalHarga": 92000,
+    "status": "Pesanan selesai",
+    "syncedToSheets": true
+  },
+  {
+    "id": "DAN-20261107-190131",
+    "createdAt": "2026-11-07T11:01:33.000Z",
+    "nama": "Bella",
+    "phone": "087761360807",
+    "opsiPengiriman": "Dongwha",
+    "alamat": "Dongwha",
+    "ongkir": 0,
+    "metodeBayar": "-",
+    "catatan": "-",
+    "rincianMenu": "1x FAMILY MIX PLATTER ISI 24 PCS (Rp 135.000)",
+    "items": [
+      {
+        "id": "item-0",
+        "nama": "FAMILY MIX PLATTER ISI 24 PCS",
+        "qty": 1,
+        "harga": 135000,
+        "subtotal": 135000
+      }
+    ],
+    "totalHarga": 135000,
+    "status": "Pesanan selesai",
+    "syncedToSheets": true
+  },
+  {
+    "id": "DAN-20261107-125720",
+    "createdAt": "2026-11-07T04:57:10.000Z",
+    "nama": "Ana",
+    "phone": "082114448218",
+    "opsiPengiriman": "RT 07 jenebora",
+    "alamat": "RT 07 jenebora",
+    "ongkir": 0,
+    "metodeBayar": "Sambal aja smua gak ush pake Chili oil",
+    "catatan": "Sambal aja smua gak ush pake Chili oil",
+    "rincianMenu": "1x KUKUS ORIGINAL ISI 8 PCS (Rp 33.000)\n1x KUKUS MENTAI ISI 6 PCS (Rp 32.000)\n2x GORENG ORIGINAL ISI 5 PCS (Rp 50.000)",
+    "items": [
+      {
+        "id": "item-0",
+        "nama": "KUKUS ORIGINAL ISI 8 PCS",
+        "qty": 1,
+        "harga": 33000,
+        "subtotal": 33000
+      },
+      {
+        "id": "item-1",
+        "nama": "KUKUS MENTAI ISI 6 PCS",
+        "qty": 1,
+        "harga": 32000,
+        "subtotal": 32000
+      },
+      {
+        "id": "item-2",
+        "nama": "GORENG ORIGINAL ISI 5 PCS",
+        "qty": 2,
+        "harga": 50000,
+        "subtotal": 100000
+      }
+    ],
+    "totalHarga": 115000,
+    "status": "Pesanan selesai",
+    "syncedToSheets": true
+  },
+  {
     "id": "DAN-20261029-100532",
     "createdAt": "2026-10-29T02:05:34.000Z",
     "nama": "Pagi banget",
