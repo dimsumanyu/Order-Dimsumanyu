@@ -53,6 +53,7 @@ export interface OrderData {
   printCount?: number;
   lastPrintedAt?: string;
   cfdQueueNumber?: number;
+  cfdCalledAt?: string;
 }
 
 export interface AppSettings {

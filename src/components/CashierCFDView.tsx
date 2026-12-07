@@ -20,6 +20,10 @@ import {
   Flame,
   Hash,
   ArrowRight,
+  BellRing,
+  Check,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { MenuItem, OrderData, AppSettings, PaymentMethod } from '../types';
 import { formatRupiah } from '../utils/whatsapp';
@@ -52,6 +56,7 @@ interface CashierCFDViewProps {
   onRecordOrder: (order: OrderData) => Promise<void>;
   onDeleteOrder: (id: string) => Promise<void>;
   onMarkAsPrinted: (id: string, cfdQueueNumber?: number) => Promise<void>;
+  onToggleQueueCalled?: (id: string, called: boolean) => Promise<void>;
   onViewStore: () => void;
   onViewAdmin: () => void;
 }
@@ -109,11 +114,63 @@ const PRESET_AMOUNTS = [15000, 25000, 28000, 32000, 33000, 35000, 43000, 47000, 
 const ADD_AMOUNTS = [3000, 5000, 10000, 25000];
 const CASH_QUICK_AMOUNTS = [20000, 50000, 100000];
 
-function getMenuVisualEmoji(kategori: string, nama: string): string {
-  const text = `${kategori} ${nama}`.toLowerCase();
-  if (text.includes('minum') || text.includes('tea') || text.includes('es')) return '🥤';
-  if (text.includes('paket') || text.includes('mix')) return '🍱';
-  return '🥟';
+function playQueueCallChime() {
+  try {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+
+    const playTone = (freq: number, start: number, duration: number) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.exponentialRampToValueAtTime(0.16, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + duration);
+    };
+
+    playTone(783.99, now, 0.16); // G5
+    playTone(1046.5, now + 0.14, 0.24); // C6
+    setTimeout(() => {
+      try {
+        ctx.close();
+      } catch {}
+    }, 600);
+  } catch {}
+}
+
+function speakQueueAnnouncement(seqLabel: string) {
+  playQueueCallChime();
+  try {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const synth = window.speechSynthesis;
+    synth.cancel();
+
+    const utterance = new SpeechSynthesisUtterance(
+      `Nomor antrian ${seqLabel}, pesanan sudah siap. Silakan diambil.`
+    );
+    utterance.lang = 'id-ID';
+    utterance.rate = 0.94;
+    utterance.pitch = 1.02;
+    utterance.volume = 1;
+
+    const voices = synth.getVoices();
+    const indoVoice =
+      voices.find((v) => v.lang.toLowerCase().replace('_', '-').startsWith('id-id')) ||
+      voices.find((v) => v.lang.toLowerCase().startsWith('id')) ||
+      voices.find((v) => v.name.toLowerCase().includes('indonesia'));
+    if (indoVoice) {
+      utterance.voice = indoVoice;
+    }
+
+    synth.speak(utterance);
+  } catch {}
 }
 
 export const CashierCFDView: React.FC<CashierCFDViewProps> = ({
@@ -127,6 +184,7 @@ export const CashierCFDView: React.FC<CashierCFDViewProps> = ({
   onRecordOrder,
   onDeleteOrder,
   onMarkAsPrinted,
+  onToggleQueueCalled,
   onViewStore,
   onViewAdmin,
 }) => {
@@ -165,6 +223,16 @@ export const CashierCFDView: React.FC<CashierCFDViewProps> = ({
   const [isDeletingOrder, setIsDeletingOrder] = useState<boolean>(false);
   const [deleteNotice, setDeleteNotice] = useState<string | null>(null);
 
+  // Queue call chime toggle (persisted locally)
+  const [isCallSoundEnabled, setIsCallSoundEnabled] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('dimsumanyu_cfd_call_sound');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+
   // Sequential queue numbers for CFD special receipts (01, 02, 03...)
   const [nextPrintSeq, setNextPrintSeqState] = useState<number>(() => getNextCfdPrintSeq());
   const [cfdResetAt, setCfdResetAt] = useState<string | null>(() => getCfdResetAt());
@@ -177,12 +245,17 @@ export const CashierCFDView: React.FC<CashierCFDViewProps> = ({
     }
   });
 
-  // Sync sequential queue counter with backend on mount
+  // Sync sequential queue counter with backend & preload TTS voices on mount
   useEffect(() => {
     syncCfdSeqFromServer().then(({ nextSeq, resetAt }) => {
       setNextPrintSeqState(nextSeq);
       if (resetAt !== undefined) setCfdResetAt(resetAt);
     });
+    try {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.getVoices();
+      }
+    } catch {}
   }, []);
 
   // Validate saved base QRIS payload
@@ -371,19 +444,45 @@ export const CashierCFDView: React.FC<CashierCFDViewProps> = ({
   const cfdStats = useMemo(() => {
     let qrisTotal = 0;
     let cashTotal = 0;
+    let waitingCount = 0;
+    let calledCount = 0;
+    let latestCalledOrder: OrderData | null = null;
+    let latestCalledTs = 0;
+
     todayCfdOrders.forEach((o) => {
       if (o.status === 'Dibatalkan') return;
       const amt = Number(o.totalHarga) || 0;
       if (isOrderQrisPayment(o)) qrisTotal += amt;
       else cashTotal += amt;
+
+      if (o.cfdCalledAt) {
+        calledCount += 1;
+        const ts = new Date(o.cfdCalledAt).getTime();
+        if (!isNaN(ts) && ts >= latestCalledTs) {
+          latestCalledTs = ts;
+          latestCalledOrder = o;
+        }
+      } else {
+        waitingCount += 1;
+      }
     });
+
+    const latestCalledSeq = latestCalledOrder
+      ? resolvedSeqMap[(latestCalledOrder as OrderData).id] ||
+        printedSeqMap[(latestCalledOrder as OrderData).id] ||
+        (latestCalledOrder as OrderData).cfdQueueNumber
+      : undefined;
+
     return {
       count: todayCfdOrders.filter((o) => o.status !== 'Dibatalkan').length,
       qrisTotal,
       cashTotal,
       grandTotal: qrisTotal + cashTotal,
+      waitingCount,
+      calledCount,
+      latestCalledSeq,
     };
-  }, [todayCfdOrders]);
+  }, [todayCfdOrders, resolvedSeqMap, printedSeqMap]);
 
   // Wrapper for updating cart qty that automatically dismisses the previous Pembayaran Berhasil screen
   const handlePosUpdateQty = (itemId: string, delta: number) => {
@@ -709,77 +808,65 @@ export const CashierCFDView: React.FC<CashierCFDViewProps> = ({
                   </button>
                 </div>
               ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[460px] overflow-y-auto pr-1">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-[500px] overflow-y-auto pr-1">
                   {filteredPosMenus.map((item) => {
                     const qty = cart[item.id] || 0;
-                    const hasImg = Boolean(item.imageUrl && item.imageUrl.trim() !== '');
                     return (
                       <div
                         key={item.id}
                         onClick={() => handlePosUpdateQty(item.id, 1)}
-                        className={`rounded-2xl border transition cursor-pointer select-none flex flex-col justify-between overflow-hidden ${
+                        className={`rounded-2xl border p-2.5 sm:p-3 transition cursor-pointer select-none flex flex-col justify-between gap-2 ${
                           qty > 0
-                            ? 'bg-red-50/70 border-red-400 shadow-xs ring-1 ring-red-200'
+                            ? 'bg-red-50/80 border-red-400 shadow-xs ring-1 ring-red-200'
                             : 'bg-white border-stone-200 hover:border-stone-300 hover:bg-stone-50'
                         }`}
                       >
-                        {/* Compact Thumbnail */}
-                        <div className="relative bg-[#f8f6f2] h-20 w-full flex items-center justify-center border-b border-stone-100 overflow-hidden">
-                          {hasImg ? (
-                            <img
-                              src={item.imageUrl}
-                              alt={item.nama}
-                              className="w-full h-full object-cover"
-                              loading="lazy"
-                            />
-                          ) : (
-                            <span className="text-2xl">{getMenuVisualEmoji(item.kategori, item.nama)}</span>
-                          )}
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between gap-1">
+                            <div className="flex items-center gap-1 min-w-0">
+                              <span className="text-[9px] font-extrabold text-stone-400 uppercase truncate">
+                                {item.kategori}
+                              </span>
+                              {item.isBestSeller && (
+                                <span className="bg-amber-500 text-white text-[8px] font-black px-1.5 py-0.5 rounded-full inline-flex items-center gap-0.5 shrink-0">
+                                  <Flame className="w-2.5 h-2.5 fill-white" />
+                                  <span>BEST</span>
+                                </span>
+                              )}
+                            </div>
 
-                          {item.isBestSeller && (
-                            <span className="absolute top-1.5 left-1.5 bg-amber-500 text-white text-[8px] font-black px-1.5 py-0.5 rounded-full flex items-center gap-0.5 shadow-2xs">
-                              <Flame className="w-2.5 h-2.5 fill-white" />
-                              <span>BEST</span>
-                            </span>
-                          )}
+                            {qty > 0 && (
+                              <span className="bg-red-600 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full shadow-2xs shrink-0">
+                                {qty}x
+                              </span>
+                            )}
+                          </div>
 
-                          {qty > 0 && (
-                            <span className="absolute top-1.5 right-1.5 bg-red-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full shadow-xs">
-                              {qty}x
-                            </span>
-                          )}
+                          <p className="font-black text-stone-900 text-xs leading-snug line-clamp-2">
+                            {item.nama}
+                          </p>
 
                           {item.status === 'HABIS' && (
-                            <span className="absolute bottom-1 left-1.5 bg-stone-900/75 text-amber-200 text-[8px] font-bold px-1.5 py-0.5 rounded">
+                            <span className="inline-block bg-stone-900/80 text-amber-200 text-[8px] font-bold px-1.5 py-0.5 rounded">
                               Online: Habis
                             </span>
                           )}
                         </div>
 
-                        <div className="p-2.5 flex flex-col justify-between flex-1 gap-2">
-                          <div>
-                            <span className="text-[9px] font-extrabold text-stone-400 uppercase block truncate">
-                              {item.kategori}
-                            </span>
-                            <p className="font-black text-stone-900 text-[11px] leading-snug mt-0.5 line-clamp-2">
-                              {item.nama}
-                            </p>
-                          </div>
+                        <div className="flex items-center justify-between gap-1 pt-2 border-t border-stone-100">
+                          <span className="text-red-600 font-black text-xs">
+                            {formatRupiah(item.harga)}
+                          </span>
 
-                          <div className="flex items-center justify-between gap-1 pt-1.5 border-t border-stone-100">
-                            <span className="text-red-600 font-black text-xs">
-                              {formatRupiah(item.harga)}
+                          {qty === 0 ? (
+                            <span className="text-[10px] font-extrabold text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded-lg">
+                              + Pilih
                             </span>
-
-                            {qty === 0 ? (
-                              <span className="text-[10px] font-extrabold text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded-lg">
-                                + Pilih
-                              </span>
-                            ) : (
-                              <div
-                                className="flex items-center gap-1"
-                                onClick={(e) => e.stopPropagation()}
-                              >
+                          ) : (
+                            <div
+                              className="flex items-center gap-1"
+                              onClick={(e) => e.stopPropagation()}
+                            >
                                 <button
                                   type="button"
                                   onClick={() => handlePosUpdateQty(item.id, -1)}
@@ -796,7 +883,6 @@ export const CashierCFDView: React.FC<CashierCFDViewProps> = ({
                                 </button>
                               </div>
                             )}
-                          </div>
                         </div>
                       </div>
                     );
@@ -1289,6 +1375,73 @@ export const CashierCFDView: React.FC<CashierCFDViewProps> = ({
           </div>
         )}
 
+        {/* Queue Call Status Bar */}
+        {todayCfdOrders.length > 0 && (
+          <div className="bg-stone-50 border border-stone-200 rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="inline-flex items-center gap-1.5 font-extrabold text-stone-700">
+                <BellRing className="w-3.5 h-3.5 text-orange-500" />
+                <span>Status Antrian:</span>
+              </span>
+              <span
+                className={`px-2.5 py-0.5 rounded-lg font-extrabold text-[11px] border ${
+                  cfdStats.waitingCount > 0
+                    ? 'bg-orange-50 text-orange-800 border-orange-200'
+                    : 'bg-white text-stone-500 border-stone-200'
+                }`}
+              >
+                Menunggu: {cfdStats.waitingCount}
+              </span>
+              <span className="px-2.5 py-0.5 rounded-lg font-extrabold text-[11px] bg-emerald-50 text-emerald-800 border border-emerald-200">
+                Sudah Dipanggil: {cfdStats.calledCount}
+              </span>
+              {cfdStats.latestCalledSeq && (
+                <div className="inline-flex items-center gap-1 bg-stone-900 text-amber-300 rounded-lg px-2.5 py-0.5 font-mono font-black text-[11px]">
+                  <span>Terakhir Dipanggil: #{formatCfdSeq(cfdStats.latestCalledSeq)}</span>
+                  <button
+                    type="button"
+                    onClick={() => speakQueueAnnouncement(formatCfdSeq(cfdStats.latestCalledSeq!))}
+                    className="ml-1 bg-amber-400 hover:bg-amber-300 text-stone-950 px-1.5 py-0.2 rounded font-sans text-[10px] font-black inline-flex items-center gap-0.5 cursor-pointer active:scale-95"
+                    title={`Panggil ulang suara nomor antrian #${formatCfdSeq(cfdStats.latestCalledSeq)}`}
+                  >
+                    <Volume2 className="w-3 h-3" />
+                    <span>Panggil Ulang</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                const next = !isCallSoundEnabled;
+                setIsCallSoundEnabled(next);
+                try {
+                  localStorage.setItem('dimsumanyu_cfd_call_sound', String(next));
+                } catch {}
+              }}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-bold transition cursor-pointer ${
+                isCallSoundEnabled
+                  ? 'bg-white hover:bg-stone-100 text-stone-700 border-stone-300'
+                  : 'bg-stone-200/70 text-stone-500 border-stone-300'
+              }`}
+              title="Aktifkan/matikan suara panggilan nomor antrian"
+            >
+              {isCallSoundEnabled ? (
+                <>
+                  <Volume2 className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Suara Aktif</span>
+                </>
+              ) : (
+                <>
+                  <VolumeX className="w-3.5 h-3.5 text-stone-400" />
+                  <span>Suara Senyap</span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
+
         {todayCfdOrders.length === 0 ? (
           <div className="bg-stone-50 border border-stone-200 rounded-2xl p-6 text-center text-xs text-stone-400">
             Belum ada transaksi Kasir CFD / OTR hari ini.
@@ -1296,23 +1449,41 @@ export const CashierCFDView: React.FC<CashierCFDViewProps> = ({
         ) : (
           <div className="divide-y divide-stone-100 border border-stone-200 rounded-2xl overflow-hidden">
             {todayCfdOrders.map((ord) => {
-              const dt = ord.createdAt ? new Date(ord.createdAt) : null;
+              const dt = parseCfdDateSafe(ord.createdAt, ord.id);
               const timeStr =
                 dt && !isNaN(dt.getTime())
                   ? dt.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
                   : '-';
               const effectiveSeq =
                 resolvedSeqMap[ord.id] || printedSeqMap[ord.id] || ord.cfdQueueNumber;
+              const seqLabel = formatCfdSeq(effectiveSeq || computedNextSeq);
               const isQrisOrd = isOrderQrisPayment(ord);
+              const isCalled = Boolean(ord.cfdCalledAt);
+              const calledTimeDt = ord.cfdCalledAt ? new Date(ord.cfdCalledAt) : null;
+              const calledTimeStr =
+                calledTimeDt && !isNaN(calledTimeDt.getTime())
+                  ? calledTimeDt.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+                  : null;
+
               return (
                 <div
                   key={ord.id}
-                  className="p-3 bg-white hover:bg-stone-50 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                  className={`p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs transition border-l-4 ${
+                    isCalled
+                      ? 'bg-emerald-50/35 hover:bg-emerald-50/60 border-l-emerald-500'
+                      : 'bg-white hover:bg-stone-50 border-l-orange-400'
+                  }`}
                 >
                   <div className="space-y-0.5 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       {effectiveSeq && (
-                        <span className="bg-stone-900 text-amber-300 px-2 py-0.5 rounded-md font-mono font-black text-[10px]">
+                        <span
+                          className={`px-2 py-0.5 rounded-md font-mono font-black text-[10px] ${
+                            isCalled
+                              ? 'bg-emerald-700 text-white'
+                              : 'bg-stone-900 text-amber-300'
+                          }`}
+                        >
                           Urut #{formatCfdSeq(effectiveSeq)}
                         </span>
                       )}
@@ -1328,17 +1499,62 @@ export const CashierCFDView: React.FC<CashierCFDViewProps> = ({
                       >
                         {isQrisOrd ? 'QRIS' : 'Tunai'}
                       </span>
+                      {isCalled && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                          <Check className="w-2.5 h-2.5" />
+                          <span>Dipanggil{calledTimeStr ? ` ${calledTimeStr}` : ''}</span>
+                        </span>
+                      )}
                       <span className="font-mono text-[10px] text-stone-400">#{ord.id}</span>
                     </div>
-                    <p className="font-bold text-stone-900 whitespace-pre-line leading-snug">
+                    <p
+                      className={`font-bold whitespace-pre-line leading-snug ${
+                        isCalled ? 'text-stone-600' : 'text-stone-900'
+                      }`}
+                    >
                       {ord.rincianMenu}
                     </p>
                   </div>
 
-                  <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
-                    <span className="font-black text-stone-900 text-sm">
+                  <div className="flex items-center justify-between sm:justify-end gap-1.5 flex-wrap shrink-0">
+                    <span className="font-black text-stone-900 text-sm mr-1">
                       {formatRupiah(ord.totalHarga)}
                     </span>
+
+                    {/* 1-Tap Queue Call Button */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextCalled = !isCalled;
+                        if (nextCalled && isCallSoundEnabled) {
+                          speakQueueAnnouncement(seqLabel);
+                        }
+                        onToggleQueueCalled?.(ord.id, nextCalled);
+                      }}
+                      className={`px-2.5 py-1.5 rounded-xl font-extrabold text-[11px] flex items-center gap-1.5 transition cursor-pointer active:scale-95 border ${
+                        isCalled
+                          ? 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800 border-emerald-300'
+                          : 'bg-orange-500 hover:bg-orange-600 text-white border-orange-500 shadow-xs'
+                      }`}
+                      title={
+                        isCalled
+                          ? 'Antrian sudah dipanggil (klik lagi untuk kembalikan ke menunggu)'
+                          : `Tandai & panggil nomor antrian #${seqLabel}`
+                      }
+                    >
+                      {isCalled ? (
+                        <>
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Sudah Dipanggil</span>
+                        </>
+                      ) : (
+                        <>
+                          <BellRing className="w-3.5 h-3.5" />
+                          <span>Panggil #{seqLabel}</span>
+                        </>
+                      )}
+                    </button>
+
                     <button
                       type="button"
                       onClick={() =>
@@ -1351,7 +1567,7 @@ export const CashierCFDView: React.FC<CashierCFDViewProps> = ({
                       title="Cetak Resi Khusus CFD/OTR 58mm"
                     >
                       <Printer className="w-3.5 h-3.5" />
-                      <span>Resi #{formatCfdSeq(effectiveSeq || computedNextSeq)}</span>
+                      <span>Resi #{seqLabel}</span>
                     </button>
                     <button
                       type="button"

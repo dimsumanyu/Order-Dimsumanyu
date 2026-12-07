@@ -281,7 +281,10 @@ const isRecognizedPaymentMethod = (val?: string): boolean => {
   );
 };
 
-type CfdOrderMetaMap = Record<string, { metodeBayar?: PaymentMethod; cfdQueueNumber?: number }>;
+type CfdOrderMetaMap = Record<
+  string,
+  { metodeBayar?: PaymentMethod; cfdQueueNumber?: number; cfdCalledAt?: string | null }
+>;
 
 const loadCfdOrderMeta = (): CfdOrderMetaMap => {
   try {
@@ -294,7 +297,7 @@ const loadCfdOrderMeta = (): CfdOrderMetaMap => {
 
 const saveCfdOrderMetaEntry = (
   orderId: string,
-  entry: { metodeBayar?: PaymentMethod; cfdQueueNumber?: number }
+  entry: { metodeBayar?: PaymentMethod; cfdQueueNumber?: number; cfdCalledAt?: string | null }
 ) => {
   try {
     const current = loadCfdOrderMeta();
@@ -351,10 +354,16 @@ const mergeRemoteOrdersWithLocal = (
       }
     }
 
+    const resolvedCalledAt =
+      meta && Object.prototype.hasOwnProperty.call(meta, 'cfdCalledAt')
+        ? (meta.cfdCalledAt || undefined)
+        : (ro.cfdCalledAt ?? localMatch?.cfdCalledAt);
+
     return {
       ...ro,
       metodeBayar,
       cfdQueueNumber: ro.cfdQueueNumber ?? localMatch?.cfdQueueNumber ?? meta?.cfdQueueNumber,
+      cfdCalledAt: resolvedCalledAt,
       printCount: Math.max(Number(ro.printCount) || 0, Number(localMatch?.printCount) || 0),
       lastPrintedAt: ro.lastPrintedAt || localMatch?.lastPrintedAt,
       syncedToSheets: ro.syncedToSheets ?? localMatch?.syncedToSheets,
@@ -1896,6 +1905,33 @@ const mergeRemoteOrdersWithLocal = (
     }
   };
 
+  const handleToggleQueueCalled = async (id: string, called: boolean) => {
+    try {
+      const calledAt = called ? new Date().toISOString() : undefined;
+      saveCfdOrderMetaEntry(id, { cfdCalledAt: calledAt || null });
+
+      setOrders(prev => {
+        const updated = prev.map(o =>
+          o.id === id ? { ...o, cfdCalledAt: calledAt } : o
+        );
+        try {
+          localStorage.setItem('dimsumanyu_orders', JSON.stringify(updated));
+        } catch {}
+        return updated;
+      });
+
+      try {
+        await fetch(`/api/orders/${encodeURIComponent(id)}/call`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ called }),
+        });
+      } catch {}
+    } catch (err: any) {
+      console.error('Gagal memperbarui status panggilan antrian:', err);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-stone-50 pb-20 text-stone-800 flex flex-col justify-between w-full max-w-full overflow-x-hidden">
       <div className="w-full max-w-full">
@@ -1977,6 +2013,7 @@ const mergeRemoteOrdersWithLocal = (
               onRecordOrder={handleRecordCashierOrder}
               onDeleteOrder={handleDeleteOrder}
               onMarkAsPrinted={handleMarkOrderAsPrinted}
+              onToggleQueueCalled={handleToggleQueueCalled}
               onViewStore={() => setActiveView('order')}
               onViewAdmin={() => setActiveView('admin')}
             />

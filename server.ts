@@ -99,6 +99,7 @@ const mergeRemoteOrderWithExisting = (remote: any, existing?: OrderData): OrderD
     ...remote,
     metodeBayar,
     cfdQueueNumber: remote.cfdQueueNumber ?? existing.cfdQueueNumber,
+    cfdCalledAt: remote.cfdCalledAt ?? existing.cfdCalledAt,
     printCount: Math.max(Number(remote.printCount) || 0, Number(existing.printCount) || 0),
     lastPrintedAt: remote.lastPrintedAt || existing.lastPrintedAt,
     syncedToSheets: remote.syncedToSheets ?? existing.syncedToSheets,
@@ -549,6 +550,7 @@ async function startServer() {
         status: (orderData.status as OrderStatus) || 'Menunggu payment',
         syncedToSheets: false,
         cfdQueueNumber: orderData.cfdQueueNumber,
+        cfdCalledAt: orderData.cfdCalledAt,
       };
 
       // 1. SAVE IMMEDIATELY to server state & disk so order is 100% persisted across all devices!
@@ -751,6 +753,26 @@ async function startServer() {
       printCount: order.printCount,
       lastPrintedAt: order.lastPrintedAt,
       cfdQueueNumber: order.cfdQueueNumber,
+    });
+  });
+
+  app.patch('/api/orders/:id/call', (req, res) => {
+    const { id } = req.params;
+    const { called } = (req.body || {}) as { called?: boolean };
+    const order = orders.find(o => o.id === id);
+    if (!order) {
+      return res.status(404).json({ success: false, error: 'Pesanan tidak ditemukan' });
+    }
+    if (called === false) {
+      delete order.cfdCalledAt;
+    } else {
+      order.cfdCalledAt = new Date().toISOString();
+    }
+    saveJSON(ORDERS_FILE, orders);
+    res.json({
+      success: true,
+      order,
+      cfdCalledAt: order.cfdCalledAt || null,
     });
   });
 

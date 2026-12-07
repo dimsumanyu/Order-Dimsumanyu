@@ -1,31 +1,7 @@
 [
   {
-    "id": "DAN-CFD-20261128-103129",
-    "createdAt": "2026-11-28T02:31:28.000Z",
-    "nama": "Pelanggan CFD / OTR",
-    "phone": "-",
-    "opsiPengiriman": "Kasir CFD / OTR",
-    "alamat": "Kasir CFD / OTR",
-    "ongkir": 0,
-    "metodeBayar": "QRIS",
-    "catatan": "Transaksi Kasir CFD / OTR [QRIS]",
-    "rincianMenu": "1x GORENG ORIGINAL ISI 5 PCS (Rp 25.000)",
-    "items": [
-      {
-        "id": "item-0",
-        "nama": "GORENG ORIGINAL ISI 5 PCS",
-        "qty": 1,
-        "harga": 25000,
-        "subtotal": 25000
-      }
-    ],
-    "totalHarga": 25000,
-    "status": "Pesanan selesai",
-    "syncedToSheets": true
-  },
-  {
-    "id": "DAN-CFD-20261128-103119",
-    "createdAt": "2026-11-28T02:31:18.000Z",
+    "id": "DAN-CFD-20261207-113112",
+    "createdAt": "2026-12-07T03:31:12.000Z",
     "nama": "Pelanggan CFD / OTR",
     "phone": "-",
     "opsiPengiriman": "Kasir CFD / OTR",
@@ -45,7 +21,40 @@
     ],
     "totalHarga": 35000,
     "status": "Pesanan selesai",
-    "syncedToSheets": true
+    "syncedToSheets": true,
+    "printCount": 0
+  },
+  {
+    "id": "DAN-CFD-20261203-201312",
+    "createdAt": "2026-12-03T12:13:13.000Z",
+    "nama": "Pelanggan CFD / OTR",
+    "phone": "-",
+    "opsiPengiriman": "Kasir CFD / OTR",
+    "alamat": "Kasir CFD / OTR",
+    "ongkir": 0,
+    "metodeBayar": "QRIS",
+    "catatan": "Transaksi Kasir CFD / OTR [QRIS]",
+    "rincianMenu": "1x FAMILY MIX PLATTER ISI 24 PCS (Rp 135.000)\n1x KUKUS ORIGINAL ISI 16 PCS (Rp 72.000)",
+    "items": [
+      {
+        "id": "item-0",
+        "nama": "FAMILY MIX PLATTER ISI 24 PCS",
+        "qty": 1,
+        "harga": 135000,
+        "subtotal": 135000
+      },
+      {
+        "id": "item-1",
+        "nama": "KUKUS ORIGINAL ISI 16 PCS",
+        "qty": 1,
+        "harga": 72000,
+        "subtotal": 72000
+      }
+    ],
+    "totalHarga": 207000,
+    "status": "Pesanan selesai",
+    "syncedToSheets": true,
+    "printCount": 0
   },
   {
     "id": "DAN-20261108-121055",
@@ -69,7 +78,8 @@
     ],
     "totalHarga": 44000,
     "status": "Pesanan selesai",
-    "syncedToSheets": true
+    "syncedToSheets": true,
+    "printCount": 0
   },
   {
     "id": "DAN-20261108-120610",
@@ -93,7 +103,8 @@
     ],
     "totalHarga": 44000,
     "status": "Pesanan selesai",
-    "syncedToSheets": true
+    "syncedToSheets": true,
+    "printCount": 0
   },
   {
     "id": "DAN-20261108-120532",
@@ -117,7 +128,8 @@
     ],
     "totalHarga": 49000,
     "status": "Pesanan selesai",
-    "syncedToSheets": true
+    "syncedToSheets": true,
+    "printCount": 0
   },
   {
     "id": "DAN-20261108-120439",
@@ -141,7 +153,8 @@
     ],
     "totalHarga": 100000,
     "status": "Pesanan selesai",
-    "syncedToSheets": true
+    "syncedToSheets": true,
+    "printCount": 0
   },
   {
     "id": "DAN-20261108-120404",
@@ -165,7 +178,8 @@
     ],
     "totalHarga": 50000,
     "status": "Pesanan selesai",
-    "syncedToSheets": true
+    "syncedToSheets": true,
+    "printCount": 0
   },
   {
     "id": "DAN-20261108-120321",
@@ -189,7 +203,8 @@
     ],
     "totalHarga": 96000,
     "status": "Pesanan selesai",
-    "syncedToSheets": true
+    "syncedToSheets": true,
+    "printCount": 0
   },
   {
     "id": "DAN-20261108-080547",
@@ -213,7 +228,8 @@
     ],
     "totalHarga": 98000,
     "status": "Pesanan selesai",
-    "syncedToSheets": true
+    "syncedToSheets": true,
+    "printCount": 0
   },
   {
     "id": "DAN-20261108-080344",
@@ -244,7 +260,8 @@
     ],
     "totalHarga": 73000,
     "status": "Pesanan selesai",
-    "syncedToSheets": true
+    "syncedToSheets": true,
+    "printCount": 0
   },
   {
     "id": "DAN-20261108-074005",
@@ -268,7 +285,8 @@
     ],
     "totalHarga": 100000,
     "status": "Pesanan selesai",
-    "syncedToSheets": true
+    "syncedToSheets": true,
+    "printCount": 0
   },
   {
     "id": "DAN-20261108-073927",
@@ -306,7 +324,8 @@
     ],
     "totalHarga": 93000,
     "status": "Pesanan selesai",
-    "syncedToSheets": true
+    "syncedToSheets": true,
+    "printCount": 0
   },
   {
     "id": "DAN-20261108-073832",
@@ -330,7 +349,8 @@
     ],
     "totalHarga": 55000,
     "status": "Pesanan selesai",
-    "syncedToSheets": true
+    "syncedToSheets": true,
+    "printCount": 0
   },
   {
     "id": "DAN-20261108-073751",
@@ -354,7 +374,8 @@
     ],
     "totalHarga": 42000,
     "status": "Pesanan selesai",
-    "syncedToSheets": true
+    "syncedToSheets": true,
+    "printCount": 0
   },
   {
     "id": "DAN-20261108-073721",
@@ -385,7 +406,8 @@
     ],
     "totalHarga": 110000,
     "status": "Pesanan selesai",
-    "syncedToSheets": true
+    "syncedToSheets": true,
+    "printCount": 0
   },
   {
     "id": "DAN-20261107-222554",
@@ -409,7 +431,8 @@
     ],
     "totalHarga": 57000,
     "status": "Pesanan selesai",
-    "syncedToSheets": true
+    "syncedToSheets": true,
+    "printCount": 0
   },
   {
     "id": "DAN-20261107-222513",
@@ -433,7 +456,8 @@
     ],
     "totalHarga": 42000,
     "status": "Pesanan selesai",
-    "syncedToSheets": true
+    "syncedToSheets": true,
+    "printCount": 0
   },
   {
     "id": "DAN-20261107-222443",
@@ -457,7 +481,8 @@
     ],
     "totalHarga": 98000,
     "status": "Pesanan selesai",
-    "syncedToSheets": true
+    "syncedToSheets": true,
+    "printCount": 0
   },
   {
     "id": "DAN-20261107-222218",
@@ -502,7 +527,8 @@
     ],
     "totalHarga": 129000,
     "status": "Pesanan selesai",
-    "syncedToSheets": true
+    "syncedToSheets": true,
+    "printCount": 0
   },
   {
     "id": "DAN-20261107-222123",
@@ -526,7 +552,8 @@
     ],
     "totalHarga": 52000,
     "status": "Pesanan selesai",
-    "syncedToSheets": true
+    "syncedToSheets": true,
+    "printCount": 0
   },
   {
     "id": "DAN-20261107-222040",
@@ -550,7 +577,8 @@
     ],
     "totalHarga": 96000,
     "status": "Pesanan selesai",
-    "syncedToSheets": true
+    "syncedToSheets": true,
+    "printCount": 0
   },
   {
     "id": "DAN-20261107-221951",
@@ -581,7 +609,8 @@
     ],
     "totalHarga": 67000,
     "status": "Pesanan selesai",
-    "syncedToSheets": true
+    "syncedToSheets": true,
+    "printCount": 0
   },
   {
     "id": "DAN-20261107-221922",
@@ -605,7 +634,8 @@
     ],
     "totalHarga": 92000,
     "status": "Pesanan selesai",
-    "syncedToSheets": true
+    "syncedToSheets": true,
+    "printCount": 0
   },
   {
     "id": "DAN-20261107-221318",
@@ -629,7 +659,8 @@
     ],
     "totalHarga": 44000,
     "status": "Pesanan selesai",
-    "syncedToSheets": true
+    "syncedToSheets": true,
+    "printCount": 0
   },
   {
     "id": "DAN-20261107-221237",
@@ -653,7 +684,8 @@
     ],
     "totalHarga": 92000,
     "status": "Pesanan selesai",
-    "syncedToSheets": true
+    "syncedToSheets": true,
+    "printCount": 0
   },
   {
     "id": "DAN-20261107-190131",
@@ -677,7 +709,8 @@
     ],
     "totalHarga": 135000,
     "status": "Pesanan selesai",
-    "syncedToSheets": true
+    "syncedToSheets": true,
+    "printCount": 0
   },
   {
     "id": "DAN-20261107-125720",
@@ -714,6 +747,55 @@
       }
     ],
     "totalHarga": 115000,
+    "status": "Pesanan selesai",
+    "syncedToSheets": true,
+    "printCount": 0
+  },
+  {
+    "id": "DAN-CFD-20261128-103129",
+    "createdAt": "2026-11-28T02:31:28.000Z",
+    "nama": "Pelanggan CFD / OTR",
+    "phone": "-",
+    "opsiPengiriman": "Kasir CFD / OTR",
+    "alamat": "Kasir CFD / OTR",
+    "ongkir": 0,
+    "metodeBayar": "QRIS",
+    "catatan": "Transaksi Kasir CFD / OTR [QRIS]",
+    "rincianMenu": "1x GORENG ORIGINAL ISI 5 PCS (Rp 25.000)",
+    "items": [
+      {
+        "id": "item-0",
+        "nama": "GORENG ORIGINAL ISI 5 PCS",
+        "qty": 1,
+        "harga": 25000,
+        "subtotal": 25000
+      }
+    ],
+    "totalHarga": 25000,
+    "status": "Pesanan selesai",
+    "syncedToSheets": true
+  },
+  {
+    "id": "DAN-CFD-20261128-103119",
+    "createdAt": "2026-11-28T02:31:18.000Z",
+    "nama": "Pelanggan CFD / OTR",
+    "phone": "-",
+    "opsiPengiriman": "Kasir CFD / OTR",
+    "alamat": "Kasir CFD / OTR",
+    "ongkir": 0,
+    "metodeBayar": "QRIS",
+    "catatan": "Transaksi Kasir CFD / OTR [QRIS]",
+    "rincianMenu": "1x GORENG MENTAI ISI 5 PCS (Rp 35.000)",
+    "items": [
+      {
+        "id": "item-0",
+        "nama": "GORENG MENTAI ISI 5 PCS",
+        "qty": 1,
+        "harga": 35000,
+        "subtotal": 35000
+      }
+    ],
+    "totalHarga": 35000,
     "status": "Pesanan selesai",
     "syncedToSheets": true
   },
