@@ -153,7 +153,7 @@ function speakQueueAnnouncement(seqLabel: string) {
     synth.cancel();
 
     const utterance = new SpeechSynthesisUtterance(
-      `Nomor antrian ${seqLabel}, pesanan sudah siap. Silakan diambil.`
+      `Antrian ${seqLabel}`
     );
     utterance.lang = 'id-ID';
     utterance.rate = 0.94;
