@@ -39,6 +39,11 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
   const [testStatus, setTestStatus] = useState<{ loading: boolean; success?: boolean; message?: string } | null>(null);
   const [initStatus, setInitStatus] = useState<{ loading: boolean; success?: boolean; message?: string } | null>(null);
   const [editableUrl, setEditableUrl] = useState(settings.appsScriptUrl);
+  const [urlSaved, setUrlSaved] = useState(false);
+
+  React.useEffect(() => {
+    setEditableUrl(settings.appsScriptUrl);
+  }, [settings.appsScriptUrl]);
 
   if (!isOpen) return null;
 
@@ -118,7 +123,8 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
 
   const handleSaveUrl = () => {
     onUpdateSettings({ appsScriptUrl: editableUrl });
-    alert('URL Apps Script berhasil disimpan!');
+    setUrlSaved(true);
+    setTimeout(() => setUrlSaved(false), 3000);
   };
 
   return (
@@ -188,7 +194,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                   onClick={handleSaveUrl}
                   className="bg-stone-800 hover:bg-stone-900 text-white font-bold px-3 py-1.5 rounded-xl transition cursor-pointer"
                 >
-                  Simpan
+                  {urlSaved ? 'Tersimpan ✓' : 'Simpan'}
                 </button>
                 <button
                   onClick={handleCopyUrl}

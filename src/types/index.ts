@@ -70,4 +70,6 @@ export interface AppSettings {
   adminUsername?: string;
   adminPassword?: string;
   adminPin?: string;
+  hasAdminPassword?: boolean;
+  hasAdminPin?: boolean;
 }

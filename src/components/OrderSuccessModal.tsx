@@ -1,7 +1,7 @@
 import React from 'react';
 import { CheckCircle2, MessageCircle, X } from 'lucide-react';
 import { OrderData, AppSettings } from '../types';
-import { formatRupiah, generateWhatsAppMessage, createWhatsAppUrl } from '../utils/whatsapp';
+import { formatRupiah, generateWhatsAppMessage, createWhatsAppUrl, openExternalUrl } from '../utils/whatsapp';
 
 interface OrderSuccessModalProps {
   order: OrderData;
@@ -20,7 +20,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
   const waUrl = createWhatsAppUrl(settings.adminWaNumber, waMessage);
 
   const handleOpenWhatsApp = () => {
-    window.open(waUrl, '_blank');
+    openExternalUrl(waUrl);
   };
 
   return (

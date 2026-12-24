@@ -19,7 +19,8 @@ import {
   Filter
 } from 'lucide-react';
 import { OrderData, MenuItem, AppSettings } from '../types';
-import { formatRupiah, createWhatsAppUrl } from '../utils/whatsapp';
+import { formatRupiah, createWhatsAppUrl, openExternalUrl } from '../utils/whatsapp';
+import { parseDateSafe, formatDateTimeId } from '../utils/date';
 
 export type PeriodFilter = 'today' | 'yesterday' | 'week' | 'month' | 'last_month' | 'all' | 'custom';
 export type BestSellerSort = 'qty' | 'revenue';
@@ -46,6 +47,7 @@ export const FinancialReportModal: React.FC<FinancialReportModalProps> = ({
   const [excludeCancelled, setExcludeCancelled] = useState<boolean>(true);
   const [bestSellerSort, setBestSellerSort] = useState<BestSellerSort>('qty');
   const [copiedWA, setCopiedWA] = useState(false);
+  const [copyErrorWA, setCopyErrorWA] = useState(false);
 
   // Custom date range state (YYYY-MM-DD)
   const todayStr = useMemo(() => {
@@ -90,8 +92,8 @@ export const FinancialReportModal: React.FC<FinancialReportModalProps> = ({
         return false;
       }
 
-      const orderDate = new Date(order.createdAt || Date.now());
-      if (isNaN(orderDate.getTime())) return true; // fallback if date parse fails
+      const orderDate = parseDateSafe(order.createdAt, order.id);
+      if (!orderDate || isNaN(orderDate.getTime())) return period === 'all';
 
       if (period === 'today') {
         return (
@@ -224,8 +226,8 @@ export const FinancialReportModal: React.FC<FinancialReportModalProps> = ({
     const map = new Map<string, { dateLabel: string; revenue: number; orderCount: number; timestamp: number }>();
 
     filteredOrders.forEach((o) => {
-      const d = new Date(o.createdAt || Date.now());
-      if (isNaN(d.getTime())) return;
+      const d = parseDateSafe(o.createdAt, o.id);
+      if (!d || isNaN(d.getTime())) return;
 
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       const label = d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
@@ -240,7 +242,7 @@ export const FinancialReportModal: React.FC<FinancialReportModalProps> = ({
           dateLabel: label,
           revenue: ordTotal,
           orderCount: 1,
-          timestamp: new Date(key).getTime()
+          timestamp: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
         });
       }
     });
@@ -348,9 +350,11 @@ export const FinancialReportModal: React.FC<FinancialReportModalProps> = ({
       const summary = generateWhatsAppSummary();
       await navigator.clipboard.writeText(summary);
       setCopiedWA(true);
+      setCopyErrorWA(false);
       setTimeout(() => setCopiedWA(false), 2500);
     } catch {
-      alert('Gagal menyalin ringkasan ke clipboard.');
+      setCopyErrorWA(true);
+      setTimeout(() => setCopyErrorWA(false), 3000);
     }
   };
 
@@ -358,7 +362,7 @@ export const FinancialReportModal: React.FC<FinancialReportModalProps> = ({
     const summary = generateWhatsAppSummary();
     const adminPhone = settings?.adminWaNumber || '085754623156';
     const url = createWhatsAppUrl(adminPhone, summary);
-    window.open(url, '_blank');
+    openExternalUrl(url);
   };
 
   const handlePrintReport = () => {
@@ -898,7 +902,7 @@ export const FinancialReportModal: React.FC<FinancialReportModalProps> = ({
                         </span>
                       </div>
                       <p className="text-[10px] text-stone-500">
-                        {new Date(ord.createdAt || Date.now()).toLocaleString('id-ID')} ({ord.metodeBayar})
+                        {formatDateTimeId(ord.createdAt, ord.id)} ({ord.metodeBayar})
                       </p>
                     </div>
 
@@ -952,6 +956,8 @@ export const FinancialReportModal: React.FC<FinancialReportModalProps> = ({
                   <Check className="w-4 h-4 text-emerald-600" />
                   <span className="text-emerald-700">Tersalin!</span>
                 </>
+              ) : copyErrorWA ? (
+                <span className="text-red-600">Gagal salin</span>
               ) : (
                 <>
                   <Copy className="w-4 h-4 text-stone-600" />

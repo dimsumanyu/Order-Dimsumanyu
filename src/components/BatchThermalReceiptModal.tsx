@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { OrderData, AppSettings, MenuItem } from '../types';
 import { formatRupiah } from '../utils/whatsapp';
+import { formatDateTimeId } from '../utils/date';
 import {
   PrinterConfig,
   loadPrinterConfig,
@@ -96,7 +97,7 @@ export const BatchThermalReceiptModal: React.FC<BatchThermalReceiptModalProps> =
     const doubleDivider = '================================';
     const lines: string[] = [];
 
-    const orderDate = new Date(order.createdAt).toLocaleString('id-ID', {
+    const orderDate = formatDateTimeId(order.createdAt, order.id, {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
@@ -104,9 +105,10 @@ export const BatchThermalReceiptModal: React.FC<BatchThermalReceiptModalProps> =
       minute: '2-digit',
     });
 
+    const waLabel = settings?.adminWaNumber || '085754623156';
     lines.push('          DIMSUMANYU          ');
     lines.push('       #SensasiNgedaging      ');
-    lines.push('       WA: 6285754623156      ');
+    lines.push(`       WA: ${waLabel}      `);
     lines.push('       IG: @dimsumanyu        ');
     lines.push(divider);
     lines.push(`NO RESI : #${order.id}`);
@@ -184,7 +186,10 @@ export const BatchThermalReceiptModal: React.FC<BatchThermalReceiptModalProps> =
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } catch {
-      alert('Gagal menyalin struk.');
+      setPrintFeedback({
+        type: 'error',
+        text: 'Gagal menyalin struk. Browser membatasi akses clipboard.',
+      });
     }
   };
 
@@ -212,7 +217,7 @@ export const BatchThermalReceiptModal: React.FC<BatchThermalReceiptModalProps> =
         let printedCount = 0;
         for (const order of orders) {
           const lines: string[] = [];
-          const orderDate = new Date(order.createdAt).toLocaleString('id-ID', {
+          const orderDate = formatDateTimeId(order.createdAt, order.id, {
             day: '2-digit',
             month: '2-digit',
             year: 'numeric',
@@ -225,7 +230,7 @@ export const BatchThermalReceiptModal: React.FC<BatchThermalReceiptModalProps> =
           lines.push('DIMSUMANYU');
           lines.push('#SensasiNgedaging');
           lines.push('CMD_BOLD_OFF');
-          lines.push('WA: 6285754623156');
+          lines.push(`WA: ${settings?.adminWaNumber || '085754623156'}`);
           lines.push('IG: @dimsumanyu');
           lines.push('--------------------------------');
           lines.push('CMD_LEFT');
@@ -455,7 +460,7 @@ export const BatchThermalReceiptModal: React.FC<BatchThermalReceiptModalProps> =
             {/* List of 58mm Receipts */}
             <div className="space-y-4 flex flex-col items-center">
               {orders.map((order, orderIdx) => {
-                const orderDate = new Date(order.createdAt).toLocaleString('id-ID', {
+                const orderDate = formatDateTimeId(order.createdAt, order.id, {
                   day: '2-digit',
                   month: '2-digit',
                   year: 'numeric',
@@ -491,7 +496,7 @@ export const BatchThermalReceiptModal: React.FC<BatchThermalReceiptModalProps> =
                         #SensasiNgedaging
                       </p>
                       <div className="text-[9px] text-stone-600 space-y-0.2 whitespace-nowrap">
-                        <p>WA: 6285754623156</p>
+                        <p>WA: {settings?.adminWaNumber || '085754623156'}</p>
                         <p>IG: @dimsumanyu</p>
                       </div>
                     </div>

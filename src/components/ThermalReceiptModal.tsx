@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { OrderData, AppSettings, MenuItem } from '../types';
 import { formatRupiah } from '../utils/whatsapp';
+import { formatDateTimeId } from '../utils/date';
 import {
   PrinterConfig,
   loadPrinterConfig,
@@ -97,7 +98,7 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
 
   if (!isOpen || !order) return null;
 
-  const orderDate = new Date(order.createdAt).toLocaleString('id-ID', {
+  const orderDate = formatDateTimeId(order.createdAt, order.id, {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
@@ -106,7 +107,7 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
   });
 
   const lastPrintedDate = order.lastPrintedAt
-    ? new Date(order.lastPrintedAt).toLocaleString('id-ID', {
+    ? formatDateTimeId(order.lastPrintedAt, undefined, {
         day: '2-digit',
         month: '2-digit',
         year: 'numeric',
@@ -323,7 +324,10 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } catch {
-      alert('Gagal menyalin teks struk.');
+      setPrintFeedback({
+        type: 'error',
+        text: 'Gagal menyalin teks struk. Browser membatasi akses clipboard.',
+      });
     }
   };
 

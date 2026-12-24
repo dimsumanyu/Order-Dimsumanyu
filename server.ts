@@ -115,8 +115,132 @@ let cfdSeqState = loadJSON<{ nextSeq: number; resetAt?: string | null }>(CFD_SEQ
   resetAt: null,
 });
 
+const ALLOWED_IMAGE_EXTS: Record<string, string> = {
+  jpeg: 'jpg',
+  jpg: 'jpg',
+  png: 'png',
+  webp: 'webp',
+  gif: 'gif',
+};
+
+function sanitizeImageExt(rawSubtype: string): string | null {
+  const key = String(rawSubtype || '').trim().toLowerCase();
+  return ALLOWED_IMAGE_EXTS[key] || null;
+}
+
+function isPrivateOrLocalHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (
+    host === 'localhost' ||
+    host === '::1' ||
+    host === '0.0.0.0' ||
+    host.endsWith('.local') ||
+    host.endsWith('.localhost')
+  ) {
+    return true;
+  }
+  const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4Match) {
+    const a = Number(ipv4Match[1]);
+    const b = Number(ipv4Match[2]);
+    if (a === 127 || a === 10 || a === 0) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+  }
+  if (
+    host.startsWith('fc') ||
+    host.startsWith('fd') ||
+    host.startsWith('fe80:') ||
+    host.startsWith('::ffff:127.') ||
+    host.startsWith('::ffff:10.') ||
+    host.startsWith('::ffff:192.168.') ||
+    host.startsWith('::ffff:169.254.')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function isSafeExternalUrl(raw: string): boolean {
+  if (!raw || typeof raw !== 'string') return false;
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol !== 'https:') return false;
+    if (!parsed.hostname || isPrivateOrLocalHost(parsed.hostname)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isAllowedAppsScriptUrl(raw: string): boolean {
+  if (!isSafeExternalUrl(raw)) return false;
+  try {
+    const host = new URL(raw.trim()).hostname.toLowerCase();
+    return host === 'script.google.com' || host === 'script.googleusercontent.com';
+  } catch {
+    return false;
+  }
+}
+
+function getPublicSettings(): AppSettings {
+  const { adminPassword, adminPin, ...safeRest } = settings;
+  return {
+    ...safeRest,
+    hasAdminPassword: Boolean(adminPassword && String(adminPassword).trim()),
+    hasAdminPin: Boolean(adminPin && String(adminPin).trim()),
+  };
+}
+
+function parseServerDateSafe(val: unknown, fallbackId?: string): Date | null {
+  if (val instanceof Date) return isNaN(val.getTime()) ? null : val;
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    if (trimmed) {
+      const dmyMatch = trimmed.match(
+        /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})(?:[,\s]+(\d{1,2})[:.](\d{1,2})(?:[:.](\d{1,2}))?)?/
+      );
+      if (dmyMatch) {
+        const parsed = new Date(
+          parseInt(dmyMatch[3], 10),
+          parseInt(dmyMatch[2], 10) - 1,
+          parseInt(dmyMatch[1], 10),
+          dmyMatch[4] ? parseInt(dmyMatch[4], 10) : 0,
+          dmyMatch[5] ? parseInt(dmyMatch[5], 10) : 0,
+          dmyMatch[6] ? parseInt(dmyMatch[6], 10) : 0
+        );
+        if (!isNaN(parsed.getTime())) return parsed;
+      }
+      const d1 = new Date(trimmed.replace(' ', 'T'));
+      if (!isNaN(d1.getTime())) return d1;
+      const d2 = new Date(trimmed);
+      if (!isNaN(d2.getTime())) return d2;
+    }
+  }
+  if (fallbackId && typeof fallbackId === 'string') {
+    const m = fallbackId.match(/(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/);
+    if (m) {
+      const parsed = new Date(
+        parseInt(m[1], 10),
+        parseInt(m[2], 10) - 1,
+        parseInt(m[3], 10),
+        parseInt(m[4], 10),
+        parseInt(m[5], 10),
+        parseInt(m[6], 10)
+      );
+      if (!isNaN(parsed.getTime())) return parsed;
+    }
+  }
+  return null;
+}
+
 // Helper to push order to Google Apps Script
 async function sendToAppsScript(order: OrderData, scriptUrl: string) {
+  if (!isAllowedAppsScriptUrl(scriptUrl)) {
+    return { success: false, error: 'URL Google Apps Script tidak valid' };
+  }
+  let timeout: ReturnType<typeof setTimeout> | null = null;
   try {
     const payload = {
       id: order.id,
@@ -135,7 +259,7 @@ async function sendToAppsScript(order: OrderData, scriptUrl: string) {
 
     // 1. Attempt POST request
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 12000);
+    timeout = setTimeout(() => controller.abort(), 12000);
 
     const res = await fetch(scriptUrl, {
       method: 'POST',
@@ -146,7 +270,6 @@ async function sendToAppsScript(order: OrderData, scriptUrl: string) {
       signal: controller.signal,
       redirect: 'follow'
     });
-    clearTimeout(timeout);
 
     const text = await res.text();
     let json: any = null;
@@ -169,16 +292,16 @@ async function sendToAppsScript(order: OrderData, scriptUrl: string) {
 
     // 2. Fallback: Attempt GET request with url parameters
     if (isMissingDoPost) {
+      let getTimeout: ReturnType<typeof setTimeout> | null = null;
       try {
         const getController = new AbortController();
-        const getTimeout = setTimeout(() => getController.abort(), 10000);
+        getTimeout = setTimeout(() => getController.abort(), 10000);
         const getUrl = `${scriptUrl}?action=order&payload=${encodeURIComponent(JSON.stringify(payload))}`;
         const getRes = await fetch(getUrl, {
           method: 'GET',
           signal: getController.signal,
           redirect: 'follow'
         });
-        clearTimeout(getTimeout);
 
         const getText = await getRes.text();
         let getJson: any = null;
@@ -189,8 +312,10 @@ async function sendToAppsScript(order: OrderData, scriptUrl: string) {
         if (getJson && getJson.success === true) {
           return { success: true, response: getJson };
         }
-      } catch (getErr) {
-        // Fallback GET attempt
+      } catch {
+        // Fallback GET attempt failed
+      } finally {
+        if (getTimeout) clearTimeout(getTimeout);
       }
 
       return {
@@ -205,16 +330,20 @@ async function sendToAppsScript(order: OrderData, scriptUrl: string) {
     };
   } catch (err: any) {
     return { success: false, error: err.message || 'Gagal menghubungi Google Apps Script' };
+  } finally {
+    if (timeout) clearTimeout(timeout);
   }
 }
 
 async function relayMenuToAppsScript(action: string, payload: any) {
   const targetUrl = settings.appsScriptUrl || INITIAL_SETTINGS.appsScriptUrl;
-  if (!targetUrl) return { success: false, error: 'No Apps Script URL configured' };
+  if (!isAllowedAppsScriptUrl(targetUrl)) return { success: false, error: 'URL Apps Script tidak valid' };
 
+  let timeout: ReturnType<typeof setTimeout> | null = null;
+  let getTimeout: ReturnType<typeof setTimeout> | null = null;
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 12000);
+    timeout = setTimeout(() => controller.abort(), 12000);
 
     const postBody = { action, ...payload };
     const res = await fetch(targetUrl, {
@@ -225,6 +354,7 @@ async function relayMenuToAppsScript(action: string, payload: any) {
       signal: controller.signal,
     });
     clearTimeout(timeout);
+    timeout = null;
 
     const text = await res.text();
     let json: any = null;
@@ -236,7 +366,7 @@ async function relayMenuToAppsScript(action: string, payload: any) {
 
     // Fallback: If POST returned HTML or didn't succeed, try GET fallback
     const getController = new AbortController();
-    const getTimeout = setTimeout(() => getController.abort(), 8000);
+    getTimeout = setTimeout(() => getController.abort(), 8000);
     let getUrl = `${targetUrl}?action=${encodeURIComponent(action)}&_t=${Date.now()}`;
     if (payload.id) getUrl += `&id=${encodeURIComponent(payload.id)}`;
     if (payload.nama) getUrl += `&nama=${encodeURIComponent(payload.nama)}`;
@@ -257,7 +387,6 @@ async function relayMenuToAppsScript(action: string, payload: any) {
       redirect: 'follow',
       signal: getController.signal,
     });
-    clearTimeout(getTimeout);
     const getText = await getRes.text();
     let getJson: any = null;
     try { getJson = JSON.parse(getText); } catch {}
@@ -268,13 +397,20 @@ async function relayMenuToAppsScript(action: string, payload: any) {
     return { success: false, error: (json && json.error) || text.slice(0, 100) };
   } catch (err: any) {
     return { success: false, error: err.message };
+  } finally {
+    if (timeout) clearTimeout(timeout);
+    if (getTimeout) clearTimeout(getTimeout);
   }
 }
 
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '10mb' }));
-  app.use('/uploads', express.static(UPLOADS_DIR));
+  app.use('/uploads', express.static(UPLOADS_DIR, {
+    setHeaders: (res) => {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+    },
+  }));
 
   // Endpoint Upload Foto Menu (Mengubah Base64 dari galeri/kamera menjadi file gambar ber-URL pendek)
   app.post('/api/menu/upload-image', (req, res) => {
@@ -288,18 +424,26 @@ async function startServer() {
         return res.json({ success: true, url: image });
       }
 
-      const matches = image.match(/^data:image\/([a-zA-Z0-9+]+);base64,(.+)$/);
+      const matches = image.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/);
       if (!matches || matches.length < 3) {
         return res.status(400).json({ success: false, error: 'Format base64 tidak valid' });
       }
 
-      const ext = matches[1] === 'jpeg' ? 'jpg' : matches[1];
+      const ext = sanitizeImageExt(matches[1]);
+      if (!ext) {
+        return res.status(400).json({ success: false, error: 'Format gambar tidak didukung. Gunakan JPG, PNG, WebP, atau GIF.' });
+      }
       const base64Data = matches[2];
       const buffer = Buffer.from(base64Data, 'base64');
 
-      const cleanName = filename ? filename.replace(/[^a-zA-Z0-9_-]/g, '') : 'menu';
+      const cleanName = typeof filename === 'string'
+        ? filename.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || 'menu'
+        : 'menu';
       const savedName = `${cleanName}-${Date.now()}-${Math.random().toString(36).substring(2, 6)}.${ext}`;
-      const filePath = path.join(UPLOADS_DIR, savedName);
+      const filePath = path.resolve(UPLOADS_DIR, savedName);
+      if (!filePath.startsWith(UPLOADS_DIR + path.sep)) {
+        return res.status(400).json({ success: false, error: 'Nama file tidak valid' });
+      }
 
       fs.writeFileSync(filePath, buffer);
       const protocol = (req.headers['x-forwarded-proto'] as string) || req.protocol || 'https';
@@ -426,16 +570,25 @@ async function startServer() {
     // Jika gambar berupa data base64, simpan otomatis ke file disk agar menjadi URL publik permanen
     if (rawItem.imageUrl && rawItem.imageUrl.startsWith('data:image/')) {
       try {
-        const matches = rawItem.imageUrl.match(/^data:image\/([a-zA-Z0-9+]+);base64,(.+)$/);
+        const matches = rawItem.imageUrl.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/);
         if (matches && matches.length >= 3) {
-          const ext = matches[1] === 'jpeg' ? 'jpg' : matches[1];
-          const buffer = Buffer.from(matches[2], 'base64');
-          const cleanName = (rawItem.nama || 'menu').replace(/[^a-zA-Z0-9_-]/g, '').toLowerCase();
-          const savedName = `${cleanName}-${Date.now()}-${Math.random().toString(36).substring(2, 6)}.${ext}`;
-          fs.writeFileSync(path.join(UPLOADS_DIR, savedName), buffer);
-          const protocol = (req.headers['x-forwarded-proto'] as string) || req.protocol || 'https';
-          const host = req.get('host') || 'localhost:3000';
-          rawItem.imageUrl = `${protocol}://${host}/uploads/${savedName}`;
+          const ext = sanitizeImageExt(matches[1]);
+          if (ext) {
+            const buffer = Buffer.from(matches[2], 'base64');
+            const cleanName = (rawItem.nama || 'menu').replace(/[^a-zA-Z0-9_-]/g, '').toLowerCase().slice(0, 40) || 'menu';
+            const savedName = `${cleanName}-${Date.now()}-${Math.random().toString(36).substring(2, 6)}.${ext}`;
+            const filePath = path.resolve(UPLOADS_DIR, savedName);
+            if (filePath.startsWith(UPLOADS_DIR + path.sep)) {
+              fs.writeFileSync(filePath, buffer);
+              const protocol = (req.headers['x-forwarded-proto'] as string) || req.protocol || 'https';
+              const host = req.get('host') || 'localhost:3000';
+              rawItem.imageUrl = `${protocol}://${host}/uploads/${savedName}`;
+            } else {
+              rawItem.imageUrl = undefined;
+            }
+          } else {
+            rawItem.imageUrl = undefined;
+          }
         }
       } catch (imgErr) {
         console.error('Gagal convert base64 image:', imgErr);
@@ -488,16 +641,16 @@ async function startServer() {
 
   app.get('/api/orders', async (_req, res) => {
     const deletedSet = new Set(deletedOrderIds);
+    let timeout: ReturnType<typeof setTimeout> | null = null;
     try {
       const targetUrl = settings.appsScriptUrl || INITIAL_SETTINGS.appsScriptUrl;
-      if (targetUrl) {
+      if (isAllowedAppsScriptUrl(targetUrl)) {
         const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 6000);
+        timeout = setTimeout(() => controller.abort(), 6000);
         const sheetsRes = await fetch(`${targetUrl}?action=getOrders&_t=${Date.now()}`, {
           signal: controller.signal,
           redirect: 'follow',
         }).catch(() => null);
-        clearTimeout(timeout);
         if (sheetsRes && sheetsRes.ok) {
           const json: any = await sheetsRes.json().catch(() => null);
           if (json && json.success && Array.isArray(json.orders)) {
@@ -516,6 +669,8 @@ async function startServer() {
       }
     } catch {
       // fallback to cached orders
+    } finally {
+      if (timeout) clearTimeout(timeout);
     }
     const cleanOrders = orders.filter((o: any) => isValidOrder(o) && !deletedSet.has(o.id));
     res.json({ success: true, orders: cleanOrders, deletedOrderIds });
@@ -531,6 +686,7 @@ async function startServer() {
       const pad = (n: number) => n.toString().padStart(2, '0');
       const orderId = orderData.id || `DAN-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
 
+      const alreadySyncedByClient = orderData.syncedToSheets === true;
       const newOrder: OrderData = {
         id: orderId,
         nama: orderData.nama || 'Pelanggan',
@@ -548,7 +704,10 @@ async function startServer() {
         items: orderData.items || [],
         createdAt: orderData.createdAt || new Date().toISOString(),
         status: (orderData.status as OrderStatus) || 'Menunggu payment',
-        syncedToSheets: false,
+        syncedToSheets: alreadySyncedByClient,
+        sheetsSyncTimestamp: alreadySyncedByClient
+          ? (orderData.sheetsSyncTimestamp || new Date().toISOString())
+          : undefined,
         cfdQueueNumber: orderData.cfdQueueNumber,
         cfdCalledAt: orderData.cfdCalledAt,
       };
@@ -557,23 +716,28 @@ async function startServer() {
       orders = [newOrder, ...orders.filter(o => o.id !== newOrder.id)];
       saveJSON(ORDERS_FILE, orders);
 
-      // 2. Perform Google Apps Script sync in background so network/timeout doesn't drop the order
-      if (settings.appsScriptUrl) {
+      // 2. Perform Google Apps Script sync in background only if client has not already synced it
+      if (!alreadySyncedByClient && isAllowedAppsScriptUrl(settings.appsScriptUrl)) {
+        const targetId = newOrder.id;
         sendToAppsScript(newOrder, settings.appsScriptUrl)
           .then(syncRes => {
+            const target = orders.find(o => o.id === targetId);
+            if (!target) return;
             if (syncRes.success) {
-              newOrder.syncedToSheets = true;
-              newOrder.sheetsSyncTimestamp = new Date().toISOString();
-              delete newOrder.sheetsSyncError;
+              target.syncedToSheets = true;
+              target.sheetsSyncTimestamp = new Date().toISOString();
+              delete target.sheetsSyncError;
             } else {
-              newOrder.syncedToSheets = false;
-              newOrder.sheetsSyncError = syncRes.error;
+              target.syncedToSheets = false;
+              target.sheetsSyncError = syncRes.error;
             }
             saveJSON(ORDERS_FILE, orders);
           })
           .catch(e => {
-            newOrder.syncedToSheets = false;
-            newOrder.sheetsSyncError = e.message;
+            const target = orders.find(o => o.id === targetId);
+            if (!target) return;
+            target.syncedToSheets = false;
+            target.sheetsSyncError = e.message;
             saveJSON(ORDERS_FILE, orders);
           });
       }
@@ -591,26 +755,27 @@ async function startServer() {
 
   // Pull / Sync orders from Google Sheets into server
   app.get('/api/orders/pull-sheets', async (_req, res) => {
+    let timeout: ReturnType<typeof setTimeout> | null = null;
     try {
-      if (!settings.appsScriptUrl) {
+      if (!isAllowedAppsScriptUrl(settings.appsScriptUrl)) {
         return res.json({ success: true, orders, message: 'Apps Script belum diatur.' });
       }
 
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 12000);
+      timeout = setTimeout(() => controller.abort(), 12000);
       const url = `${settings.appsScriptUrl}?action=getOrders`;
       const sheetsRes = await fetch(url, { signal: controller.signal, redirect: 'follow' });
-      clearTimeout(timeout);
 
       const json = await sheetsRes.json();
       if (json && json.success && Array.isArray(json.orders)) {
-        const existingIds = new Set(orders.map(o => o.id));
+        const existingMap = new Map(orders.map(o => [o.id, o]));
         const deletedSet = new Set(deletedOrderIds);
         let addedCount = 0;
         json.orders.forEach((sheetOrd: any) => {
-          if (sheetOrd && sheetOrd.id && !existingIds.has(sheetOrd.id) && !deletedSet.has(sheetOrd.id)) {
-            orders.unshift(sheetOrd);
-            existingIds.add(sheetOrd.id);
+          if (isValidOrder(sheetOrd) && !existingMap.has(sheetOrd.id) && !deletedSet.has(sheetOrd.id)) {
+            const merged = mergeRemoteOrderWithExisting(sheetOrd, undefined);
+            orders.unshift(merged);
+            existingMap.set(merged.id, merged);
             addedCount++;
           }
         });
@@ -628,6 +793,8 @@ async function startServer() {
       res.json({ success: true, orders, message: 'Tidak ada pesanan baru di Google Sheets.' });
     } catch (e: any) {
       res.json({ success: true, orders, error: e.message });
+    } finally {
+      if (timeout) clearTimeout(timeout);
     }
   });
 
@@ -796,8 +963,11 @@ async function startServer() {
   });
 
   app.delete('/api/orders/:id', (req, res) => {
-    const { id } = req.params;
-    if (id && !deletedOrderIds.includes(id)) {
+    const id = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+    if (!id) {
+      return res.status(400).json({ success: false, error: 'ID pesanan tidak valid' });
+    }
+    if (!deletedOrderIds.includes(id)) {
       deletedOrderIds.push(id);
       saveJSON(DELETED_ORDERS_FILE, deletedOrderIds);
     }
@@ -805,7 +975,7 @@ async function startServer() {
     saveJSON(ORDERS_FILE, orders);
 
     // Notify Apps Script in background
-    if (settings.appsScriptUrl) {
+    if (isAllowedAppsScriptUrl(settings.appsScriptUrl)) {
       const url = `${settings.appsScriptUrl}?action=deleteOrders&orderIds=${encodeURIComponent(JSON.stringify([id]))}`;
       fetch(url, { redirect: 'follow' }).catch(() => null);
     }
@@ -814,8 +984,11 @@ async function startServer() {
   });
 
   app.post('/api/orders/bulk-delete', (req, res) => {
-    const { ids } = req.body;
-    if (Array.isArray(ids) && ids.length > 0) {
+    const rawIds = req.body?.ids;
+    const ids: string[] = Array.isArray(rawIds)
+      ? rawIds.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map(x => x.trim())
+      : [];
+    if (ids.length > 0) {
       const idSet = new Set(ids);
       for (const id of ids) {
         if (!deletedOrderIds.includes(id)) {
@@ -827,7 +1000,7 @@ async function startServer() {
       saveJSON(ORDERS_FILE, orders);
 
       // Notify Apps Script in background
-      if (settings.appsScriptUrl) {
+      if (isAllowedAppsScriptUrl(settings.appsScriptUrl)) {
         const url = `${settings.appsScriptUrl}?action=deleteOrders&orderIds=${encodeURIComponent(JSON.stringify(ids))}`;
         fetch(url, { redirect: 'follow' }).catch(() => null);
       }
@@ -846,10 +1019,11 @@ async function startServer() {
     const currentPin = String(settings.adminPin || '123456').trim();
 
     // 1. Check with Google Apps Script Web App (sheet 'admin user' or 'AdminUsers')
-    if (settings.appsScriptUrl && settings.appsScriptUrl.includes('script.google.com')) {
+    if (isAllowedAppsScriptUrl(settings.appsScriptUrl)) {
+      let timeout: ReturnType<typeof setTimeout> | null = null;
       try {
         const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 4000);
+        timeout = setTimeout(() => controller.abort(), 4000);
         
         const params = new URLSearchParams({ action: 'login' });
         if (cleanPin) {
@@ -864,7 +1038,6 @@ async function startServer() {
           signal: controller.signal,
           redirect: 'follow'
         });
-        clearTimeout(timeout);
         
         const scriptData: any = await scriptRes.json().catch(() => null);
         if (scriptData && scriptData.success === true) {
@@ -876,6 +1049,8 @@ async function startServer() {
         }
       } catch (sheetErr) {
         console.warn('Apps Script login check error, falling back to local credentials:', sheetErr);
+      } finally {
+        if (timeout) clearTimeout(timeout);
       }
     }
 
@@ -920,59 +1095,119 @@ async function startServer() {
   });
 
   app.get('/api/settings', (_req, res) => {
-    res.json({ success: true, settings });
+    res.json({ success: true, settings: getPublicSettings() });
   });
 
   app.post('/api/settings', (req, res) => {
-    settings = { ...settings, ...req.body };
+    const body = req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return res.status(400).json({ success: false, error: 'Payload pengaturan tidak valid' });
+    }
+    const allowedKeys: (keyof AppSettings)[] = [
+      'adminWaNumber',
+      'appsScriptUrl',
+      'scriptId',
+      'bankName',
+      'bankAccount',
+      'bankHolder',
+      'qrisImageUrl',
+      'qrisPayload',
+      'storeName',
+      'storeTagline',
+      'adminUsername',
+      'adminPassword',
+      'adminPin',
+    ];
+    const next: AppSettings = { ...settings };
+    for (const key of allowedKeys) {
+      if (!Object.prototype.hasOwnProperty.call(body, key)) continue;
+      const val = body[key];
+      if (val === undefined || val === null) continue;
+      const strVal = typeof val === 'string' ? val.trim() : String(val);
+      // Preserve existing password/PIN when omitted or empty string
+      if ((key === 'adminPassword' || key === 'adminPin') && strVal === '') {
+        continue;
+      }
+      if (key === 'appsScriptUrl' && strVal && !isAllowedAppsScriptUrl(strVal)) {
+        return res.status(400).json({ success: false, error: 'URL Google Apps Script harus menggunakan HTTPS dari script.google.com' });
+      }
+      if (key === 'qrisImageUrl' && strVal && !strVal.startsWith('/uploads/') && !strVal.startsWith('https://') && !strVal.startsWith('http://')) {
+        return res.status(400).json({ success: false, error: 'URL gambar QRIS tidak valid' });
+      }
+      (next as any)[key] = typeof val === 'string' ? val.trim() : val;
+    }
+    settings = next;
     saveJSON(SETTINGS_FILE, settings);
-    res.json({ success: true, settings });
+    res.json({ success: true, settings: getPublicSettings() });
   });
 
   // Safe proxy specifically for fetching the store's configured QRIS image so browser canvas can decode it without CORS issues
   app.get('/api/qris/image-proxy', async (_req, res) => {
+    let timeout: ReturnType<typeof setTimeout> | null = null;
     try {
-      const targetUrl = String(settings.qrisImageUrl || '').trim();
-      if (!targetUrl || !targetUrl.startsWith('https://')) {
-        return res.status(400).json({ success: false, error: 'URL QRIS belum dikonfigurasi dengan HTTPS' });
-      }
-      const parsed = new URL(targetUrl);
-      const host = parsed.hostname.toLowerCase();
-      if (host === 'localhost' || host === '127.0.0.1' || host.startsWith('10.') || host.startsWith('192.168.') || host.startsWith('169.254.')) {
-        return res.status(403).json({ success: false, error: 'Host tidak diizinkan' });
+      let currentUrl = String(settings.qrisImageUrl || '').trim();
+      if (!isSafeExternalUrl(currentUrl)) {
+        return res.status(400).json({ success: false, error: 'URL QRIS belum dikonfigurasi dengan HTTPS publik yang valid' });
       }
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 10000);
-      const imgRes = await fetch(targetUrl, { signal: controller.signal, redirect: 'follow' });
-      clearTimeout(timeout);
-      if (!imgRes.ok) {
+      timeout = setTimeout(() => controller.abort(), 10000);
+
+      let imgRes: Response | null = null;
+      for (let hop = 0; hop < 4; hop++) {
+        imgRes = await fetch(currentUrl, { signal: controller.signal, redirect: 'manual' });
+        if (imgRes.status >= 300 && imgRes.status < 400) {
+          const loc = imgRes.headers.get('location');
+          if (!loc) break;
+          const nextUrl = new URL(loc, currentUrl).toString();
+          if (!isSafeExternalUrl(nextUrl)) {
+            return res.status(403).json({ success: false, error: 'Redirect tidak diizinkan' });
+          }
+          currentUrl = nextUrl;
+          continue;
+        }
+        break;
+      }
+
+      if (!imgRes || !imgRes.ok) {
         return res.status(502).json({ success: false, error: 'Gagal mengambil gambar QRIS' });
       }
-      const contentType = imgRes.headers.get('content-type') || 'image/jpeg';
+      const contentType = imgRes.headers.get('content-type') || '';
       if (!contentType.startsWith('image/')) {
         return res.status(400).json({ success: false, error: 'Respon bukan gambar' });
       }
       const arrayBuf = await imgRes.arrayBuffer();
+      if (arrayBuf.byteLength > 5 * 1024 * 1024) {
+        return res.status(413).json({ success: false, error: 'Ukuran gambar QRIS terlalu besar' });
+      }
       res.setHeader('Content-Type', contentType);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Cache-Control', 'public, max-age=300');
       res.send(Buffer.from(arrayBuf));
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message || 'Gagal memuat gambar QRIS' });
+    } finally {
+      if (timeout) clearTimeout(timeout);
     }
   });
 
   app.post('/api/test-webhook', async (req, res) => {
-    const testUrl = req.body.url || settings.appsScriptUrl;
+    const testUrl = String(req.body?.url || settings.appsScriptUrl || '').trim();
+    if (!isAllowedAppsScriptUrl(testUrl)) {
+      return res.status(400).json({
+        success: false,
+        error: 'URL Webhook harus berupa tautan HTTPS Google Apps Script (script.google.com).'
+      });
+    }
+    let timeout: ReturnType<typeof setTimeout> | null = null;
     try {
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 10000);
+      timeout = setTimeout(() => controller.abort(), 10000);
 
       // Try GET first
       const getRes = await fetch(testUrl, {
         signal: controller.signal,
         redirect: 'follow'
       });
-      clearTimeout(timeout);
       const text = await getRes.text();
 
       res.json({
@@ -986,25 +1221,29 @@ async function startServer() {
         success: false,
         error: err.message || 'Koneksi ke Apps Script gagal'
       });
+    } finally {
+      if (timeout) clearTimeout(timeout);
     }
   });
 
   app.post('/api/admin/test-spreadsheet-users', async (req, res) => {
-    const targetUrl = req.body.url || settings.appsScriptUrl;
-    const testUsername = (req.body.username || settings.adminUsername || 'admin').trim();
-    const testPassword = (req.body.password || settings.adminPassword || '').trim();
+    const targetUrl = String(req.body?.url || settings.appsScriptUrl || '').trim();
+    const testUsername = String(req.body?.username || settings.adminUsername || 'admin').trim();
+    const testPassword = String(req.body?.password || settings.adminPassword || '').trim();
 
-    if (!targetUrl || !targetUrl.includes('script.google.com')) {
+    if (!isAllowedAppsScriptUrl(targetUrl)) {
       return res.status(400).json({
         success: false,
         error: 'URL Google Apps Script belum diisi atau tidak valid.'
       });
     }
 
+    let timeout: ReturnType<typeof setTimeout> | null = null;
+    let loginTimeout: ReturnType<typeof setTimeout> | null = null;
     try {
       // 1. Try checking admin users sheet directly
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 10000);
+      timeout = setTimeout(() => controller.abort(), 10000);
       const checkUrl = `${targetUrl}?action=checkAdminUsers`;
       const response = await fetch(checkUrl, {
         method: 'GET',
@@ -1012,6 +1251,7 @@ async function startServer() {
         redirect: 'follow'
       });
       clearTimeout(timeout);
+      timeout = null;
 
       const text = await response.text();
       let json: any = null;
@@ -1041,14 +1281,13 @@ async function startServer() {
       if (testPassword) {
         try {
           const loginCtrl = new AbortController();
-          const loginTimeout = setTimeout(() => loginCtrl.abort(), 8000);
+          loginTimeout = setTimeout(() => loginCtrl.abort(), 8000);
           const loginUrl = `${targetUrl}?action=login&username=${encodeURIComponent(testUsername)}&password=${encodeURIComponent(testPassword)}`;
           const loginRes = await fetch(loginUrl, {
             method: 'GET',
             signal: loginCtrl.signal,
             redirect: 'follow'
           });
-          clearTimeout(loginTimeout);
           const loginJson: any = await loginRes.json().catch(() => null);
 
           if (loginJson && loginJson.success) {
@@ -1077,25 +1316,28 @@ async function startServer() {
         success: false,
         error: `Koneksi ke Apps Script gagal: ${err.message || 'Timeout'}. Pastikan URL benar dan Akses deployment adalah 'Siapa saja (Anyone)'.`
       });
+    } finally {
+      if (timeout) clearTimeout(timeout);
+      if (loginTimeout) clearTimeout(loginTimeout);
     }
   });
 
   app.post('/api/init-sheets', async (req, res) => {
-    const targetUrl = req.body.url || settings.appsScriptUrl;
-    if (!targetUrl || !targetUrl.includes('script.google.com')) {
-      return res.status(400).json({ success: false, error: 'URL Google Apps Script belum diisi.' });
+    const targetUrl = String(req.body?.url || settings.appsScriptUrl || '').trim();
+    if (!isAllowedAppsScriptUrl(targetUrl)) {
+      return res.status(400).json({ success: false, error: 'URL Google Apps Script belum diisi atau tidak valid.' });
     }
 
+    let timeout: ReturnType<typeof setTimeout> | null = null;
     try {
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 12000);
+      timeout = setTimeout(() => controller.abort(), 12000);
       const url = `${targetUrl}?action=setup`;
       const response = await fetch(url, {
         method: 'GET',
         signal: controller.signal,
         redirect: 'follow'
       });
-      clearTimeout(timeout);
 
       const text = await response.text();
       let json: any = null;
@@ -1125,6 +1367,8 @@ async function startServer() {
         success: false,
         error: err.message || 'Gagal menghubungi Google Apps Script'
       });
+    } finally {
+      if (timeout) clearTimeout(timeout);
     }
   });
 
@@ -1147,24 +1391,34 @@ async function startServer() {
 
     const escapeCsv = (str: any) => {
       if (str === null || str === undefined) return '""';
-      const s = String(str).replace(/"/g, '""');
-      return `"${s}"`;
+      let s = String(str);
+      // Neutralize spreadsheet formula prefixes
+      if (/^[=+\-@\t\r]/.test(s)) {
+        s = "'" + s;
+      }
+      return `"${s.replace(/"/g, '""')}"`;
     };
 
-    const rows = orders.map(o => [
-      escapeCsv(o.id),
-      escapeCsv(new Date(o.createdAt).toLocaleString('id-ID')),
-      escapeCsv(o.nama),
-      escapeCsv(o.phone),
-      escapeCsv(o.opsiPengiriman),
-      escapeCsv(o.alamat),
-      escapeCsv(o.metodeBayar),
-      escapeCsv(o.totalHarga),
-      escapeCsv(o.status),
-      escapeCsv(o.syncedToSheets ? 'Ya' : 'Belum'),
-      escapeCsv(o.rincianMenu),
-      escapeCsv(o.catatan || '')
-    ].join(','));
+    const deletedSet = new Set(deletedOrderIds);
+    const validOrders = orders.filter(o => isValidOrder(o) && !deletedSet.has(o.id));
+    const rows = validOrders.map(o => {
+      const parsedDate = parseServerDateSafe(o.createdAt, o.id);
+      const formattedDate = parsedDate ? parsedDate.toLocaleString('id-ID') : (o.createdAt || '-');
+      return [
+        escapeCsv(o.id),
+        escapeCsv(formattedDate),
+        escapeCsv(o.nama),
+        escapeCsv(o.phone),
+        escapeCsv(o.opsiPengiriman),
+        escapeCsv(o.alamat),
+        escapeCsv(o.metodeBayar),
+        escapeCsv(o.totalHarga),
+        escapeCsv(o.status),
+        escapeCsv(o.syncedToSheets ? 'Ya' : 'Belum'),
+        escapeCsv(o.rincianMenu),
+        escapeCsv(o.catatan || '')
+      ].join(',');
+    });
 
     const csvContent = [headers.join(','), ...rows].join('\n');
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');

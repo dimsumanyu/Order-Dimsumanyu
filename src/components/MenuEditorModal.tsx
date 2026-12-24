@@ -99,7 +99,7 @@ export const MenuEditorModal: React.FC<MenuEditorModalProps> = ({
   const [formId, setFormId] = useState<string | null>(null);
   const [formNama, setFormNama] = useState('');
   const [formOriginalNama, setFormOriginalNama] = useState('');
-  const [formKategori, setFormKategori] = useState('KUKUS');
+  const [formKategori, setFormKategori] = useState('DIMSUM KUKUS');
   const [customKategori, setCustomKategori] = useState('');
   const [formHarga, setFormHarga] = useState<number>(25000);
   const [formKeterangan, setFormKeterangan] = useState('');
@@ -108,10 +108,17 @@ export const MenuEditorModal: React.FC<MenuEditorModalProps> = ({
   const [formStatus, setFormStatus] = useState<'TERSEDIA' | 'HABIS'>('TERSEDIA');
   const [formIsBestSeller, setFormIsBestSeller] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [imageNotice, setImageNotice] = useState<string | null>(null);
 
   // Delete confirmation modal state
   const [itemToDelete, setItemToDelete] = useState<MenuItem | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  // Reset confirmation modal state
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
 
   // Available unique categories
   const categories = useMemo(() => {
@@ -142,13 +149,15 @@ export const MenuEditorModal: React.FC<MenuEditorModalProps> = ({
     setFormId(null);
     setFormNama('');
     setFormOriginalNama('');
-    setFormKategori('KUKUS');
+    setFormKategori('DIMSUM KUKUS');
     setCustomKategori('');
     setFormHarga(25000);
     setFormKeterangan('');
     setFormImageUrl('');
     setFormStatus('TERSEDIA');
     setFormIsBestSeller(false);
+    setFormError(null);
+    setImageNotice(null);
     setIsFormOpen(true);
   };
 
@@ -168,17 +177,20 @@ export const MenuEditorModal: React.FC<MenuEditorModalProps> = ({
     setFormImageUrl(item.imageUrl || '');
     setFormStatus(item.status);
     setFormIsBestSeller(!!item.isBestSeller);
+    setFormError(null);
+    setImageNotice(null);
     setIsFormOpen(true);
   };
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     if (!formNama.trim()) {
-      alert('Nama menu wajib diisi.');
+      setFormError('Nama menu wajib diisi.');
       return;
     }
     if (formHarga <= 0) {
-      alert('Harga menu harus lebih besar dari Rp 0.');
+      setFormError('Harga menu harus lebih besar dari Rp 0.');
       return;
     }
 
@@ -210,7 +222,7 @@ export const MenuEditorModal: React.FC<MenuEditorModalProps> = ({
       await onSaveMenuItem(newItem);
       setIsFormOpen(false);
     } catch (err: any) {
-      alert('Gagal menyimpan menu: ' + (err.message || 'Error'));
+      setFormError('Gagal menyimpan menu: ' + (err.message || 'Error'));
     } finally {
       setIsSaving(false);
     }
@@ -219,13 +231,24 @@ export const MenuEditorModal: React.FC<MenuEditorModalProps> = ({
   const handleConfirmDelete = async () => {
     if (!itemToDelete) return;
     setIsDeleting(true);
+    setDeleteError(null);
     try {
       await onDeleteMenuItem(itemToDelete.id);
       setItemToDelete(null);
     } catch (err: any) {
-      alert('Gagal menghapus menu: ' + (err.message || 'Error'));
+      setDeleteError('Gagal menghapus menu: ' + (err.message || 'Error'));
     } finally {
       setIsDeleting(false);
+    }
+  };
+
+  const handleConfirmResetMenu = async () => {
+    setIsResetting(true);
+    try {
+      await onResetMenu();
+      setShowResetConfirm(false);
+    } finally {
+      setIsResetting(false);
     }
   };
 
@@ -416,7 +439,10 @@ export const MenuEditorModal: React.FC<MenuEditorModalProps> = ({
                   {/* Delete Button */}
                   <button
                     type="button"
-                    onClick={() => setItemToDelete(item)}
+                    onClick={() => {
+                      setDeleteError(null);
+                      setItemToDelete(item);
+                    }}
                     className="p-2 rounded-xl text-red-600 hover:text-red-700 hover:bg-red-50 transition cursor-pointer border border-red-200"
                     title="Hapus menu ini"
                   >
@@ -432,15 +458,7 @@ export const MenuEditorModal: React.FC<MenuEditorModalProps> = ({
         <div className="pt-3 border-t border-stone-100 flex items-center justify-between text-xs shrink-0">
           <button
             type="button"
-            onClick={() => {
-              if (
-                confirm(
-                  'Kembalikan daftar menu ke default awal spreadsheet? Perubahan menu lokal Anda akan diganti.'
-                )
-              ) {
-                onResetMenu();
-              }
-            }}
+            onClick={() => setShowResetConfirm(true)}
             className="text-stone-500 hover:text-stone-800 flex items-center gap-1 font-semibold transition cursor-pointer text-[11px]"
           >
             <RotateCcw className="w-3 h-3" />
@@ -476,6 +494,12 @@ export const MenuEditorModal: React.FC<MenuEditorModalProps> = ({
             </div>
 
             <form onSubmit={handleFormSubmit} className="space-y-3 text-xs">
+              {formError && (
+                <div className="p-2.5 bg-red-50 border border-red-200 text-red-700 rounded-xl text-[11px] font-bold flex items-center gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{formError}</span>
+                </div>
+              )}
               {/* Nama Menu */}
               <div>
                 <label className="block font-bold text-stone-700 mb-1">
@@ -585,11 +609,17 @@ export const MenuEditorModal: React.FC<MenuEditorModalProps> = ({
                       src={formImageUrl}
                       alt="Preview Menu"
                       className="w-full h-full object-cover"
-                      onError={() => alert('Gagal memuat URL gambar. Pastikan link dapat diakses publik.')}
+                      onLoad={() => setImageNotice(null)}
+                      onError={() => setImageNotice('Gagal memuat URL gambar. Pastikan link dapat diakses publik.')}
                     />
                     <div className="absolute bottom-2 left-2 bg-black/60 text-white text-[10px] font-bold px-2 py-0.5 rounded-md backdrop-blur-xs">
                       Preview Foto Menu
                     </div>
+                  </div>
+                )}
+                {imageNotice && (
+                  <div className="p-2 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg text-[10.5px] font-semibold">
+                    {imageNotice}
                   </div>
                 )}
 
@@ -632,8 +662,9 @@ export const MenuEditorModal: React.FC<MenuEditorModalProps> = ({
                             }
                           } catch {}
                           setFormImageUrl(uploadedUrl);
-                        } catch (err) {
-                          alert('Gagal memproses file foto.');
+                          setImageNotice(null);
+                        } catch {
+                          setImageNotice('Gagal memproses file foto. Coba pilih gambar lain.');
                         } finally {
                           setIsUploadingImage(false);
                         }
@@ -762,6 +793,11 @@ export const MenuEditorModal: React.FC<MenuEditorModalProps> = ({
               <p className="text-[11px] text-amber-800 bg-amber-50 rounded-xl p-2.5 border border-amber-200 text-left font-medium">
                 ⚠️ Menu ini tidak akan lagi muncul di katalog pembeli.
               </p>
+              {deleteError && (
+                <p className="text-[11px] text-red-700 bg-red-50 rounded-xl p-2.5 border border-red-200 text-left font-bold">
+                  {deleteError}
+                </p>
+              )}
             </div>
 
             <div className="flex items-center gap-2 pt-2">
@@ -781,6 +817,46 @@ export const MenuEditorModal: React.FC<MenuEditorModalProps> = ({
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>{isDeleting ? 'Menghapus...' : 'Ya, Hapus'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ↺ MODAL KONFIRMASI RESET MENU */}
+      {showResetConfirm && (
+        <div className="fixed inset-0 z-60 bg-stone-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
+          <div className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-stone-200 space-y-4 animate-in zoom-in-95 duration-150">
+            <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto shadow-xs">
+              <RotateCcw className="w-6 h-6" />
+            </div>
+
+            <div className="text-center space-y-1.5">
+              <h4 className="font-black text-stone-900 text-base">
+                Reset ke Menu Awal?
+              </h4>
+              <p className="text-xs text-stone-600 leading-relaxed">
+                Daftar menu akan dikembalikan ke data awal. Perubahan menu lokal Anda akan diganti.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 pt-2">
+              <button
+                type="button"
+                disabled={isResetting}
+                onClick={() => setShowResetConfirm(false)}
+                className="flex-1 py-2.5 rounded-xl border border-stone-200 text-stone-700 font-bold text-xs hover:bg-stone-50 transition cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={isResetting}
+                onClick={handleConfirmResetMenu}
+                className="flex-1 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-black text-xs shadow-md transition cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5 active:scale-95"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{isResetting ? 'Mereset...' : 'Ya, Reset Menu'}</span>
               </button>
             </div>
           </div>

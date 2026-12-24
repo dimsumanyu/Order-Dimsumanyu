@@ -20,7 +20,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { MenuItem, ShippingOption, PaymentMethod, OrderData, AppSettings } from '../types';
-import { formatRupiah } from '../utils/whatsapp';
+import { formatRupiah, createWhatsAppUrl, openExternalUrl } from '../utils/whatsapp';
 import { validateQrisPayload, generateDynamicQrisString, generateQrDataUrl } from '../utils/qris';
 import { LocationPickerModal } from './LocationPickerModal';
 
@@ -116,16 +116,31 @@ export const CheckoutForm: React.FC<CheckoutFormProps> = ({
   };
 
   const handleAskOngkirWa = () => {
-    const cleanPhone = (settings.adminWaNumber || '085754623156').replace(/[^0-9]/g, '');
+    const adminPhone = settings.adminWaNumber || '085754623156';
     const addressHint = alamat.trim() ? `ke alamat: "${alamat.trim()}"` : 'ke alamat saya';
     const message = `Halo Dimsumanyu! Saya mau pesan makanan dan ingin konfirmasi ongkos kirim ${addressHint} kira-kira berapa ya? Terima kasih.`;
-    window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`, '_blank');
+    openExternalUrl(createWhatsAppUrl(adminPhone, message));
   };
 
-  const handleCopyBank = () => {
-    navigator.clipboard.writeText(settings.bankAccount);
-    setCopiedBank(true);
-    setTimeout(() => setCopiedBank(false), 2500);
+  const handleCopyBank = async () => {
+    try {
+      await navigator.clipboard.writeText(settings.bankAccount);
+      setCopiedBank(true);
+      setTimeout(() => setCopiedBank(false), 2500);
+    } catch {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = settings.bankAccount;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        setCopiedBank(true);
+        setTimeout(() => setCopiedBank(false), 2500);
+      } catch {}
+    }
   };
 
   const handleDownloadQris = async () => {
@@ -150,7 +165,7 @@ export const CheckoutForm: React.FC<CheckoutFormProps> = ({
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
     } catch {
-      window.open(settings.qrisImageUrl, '_blank');
+      openExternalUrl(settings.qrisImageUrl);
     }
   };
 

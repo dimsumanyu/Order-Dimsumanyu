@@ -167,8 +167,8 @@ export function extractNormalizedItems(order: OrderData, menuItems: MenuItem[] =
       if (parsed) result.push(parsed);
     });
   } else if (order.rincianMenu) {
-    // Split by newline or comma followed by item pattern
-    const lines = order.rincianMenu.split(/\r?\n|,\s*(?=\d+x|\b[A-Za-z])/i).filter(Boolean);
+    // Split by newline or comma strictly followed by a quantity prefix (e.g. ", 2x ...")
+    const lines = order.rincianMenu.split(/\r?\n|,\s*(?=\d+\s*x\s+)/i).filter(Boolean);
     lines.forEach((l) => {
       const parsed = normalizeItem(l.trim(), 1, 0);
       if (parsed) result.push(parsed);
@@ -187,6 +187,7 @@ export const OrderSummaryModal: React.FC<OrderSummaryModalProps> = ({
   filterLabel,
 }) => {
   const [copied, setCopied] = useState<boolean>(false);
+  const [copyError, setCopyError] = useState<boolean>(false);
 
   const safeOrders = useMemo(() => {
     return Array.isArray(orders) ? orders.filter(Boolean) : [];
@@ -200,13 +201,16 @@ export const OrderSummaryModal: React.FC<OrderSummaryModalProps> = ({
     return safeOrders;
   }, [safeOrders, filteredOrdersProp]);
 
-  // Calculations: Total omset, total porsi, rekap menu (Akumulasi pesanan identik)
+  // Calculations: Total omset, total porsi, rekap menu (Akumulasi pesanan identik, kecualikan Dibatalkan)
   const summaryMetrics = useMemo(() => {
     let totalOmset = 0;
     let totalPortions = 0;
+    let activeOrderCount = 0;
     const menuPortionsMap: Record<string, { nama: string; qty: number; revenue: number }> = {};
 
     filteredOrders.forEach((o) => {
+      if (o.status === 'Dibatalkan') return;
+      activeOrderCount += 1;
       totalOmset += Number(o.totalHarga) || 0;
       const orderItems = extractNormalizedItems(o, menuItems);
 
@@ -225,7 +229,7 @@ export const OrderSummaryModal: React.FC<OrderSummaryModalProps> = ({
     const menuBreakdown = Object.values(menuPortionsMap)
       .filter((m) => m.qty > 0)
       .sort((a, b) => b.qty - a.qty);
-    const avgOrderValue = filteredOrders.length > 0 ? Math.round(totalOmset / filteredOrders.length) : 0;
+    const avgOrderValue = activeOrderCount > 0 ? Math.round(totalOmset / activeOrderCount) : 0;
 
     return {
       totalOmset,
@@ -306,9 +310,11 @@ export const OrderSummaryModal: React.FC<OrderSummaryModalProps> = ({
       const text = generateSummaryText();
       await navigator.clipboard.writeText(text);
       setCopied(true);
+      setCopyError(false);
       setTimeout(() => setCopied(false), 2500);
     } catch {
-      alert('Gagal menyalin ringkasan.');
+      setCopyError(true);
+      setTimeout(() => setCopyError(false), 3000);
     }
   };
 
@@ -502,7 +508,7 @@ export const OrderSummaryModal: React.FC<OrderSummaryModalProps> = ({
                     </thead>
                     <tbody className="divide-y divide-stone-100">
                       {filteredOrders.map((order, idx) => {
-                        const orderDate = parseDate(order.createdAt);
+                        const orderDate = parseDate(order.createdAt, order.id);
                         const dateFormatted = orderDate
                           ? orderDate.toLocaleString('id-ID', {
                               day: '2-digit',
@@ -644,7 +650,7 @@ export const OrderSummaryModal: React.FC<OrderSummaryModalProps> = ({
               title="Salin rekap teks rapi untuk dikirim ke WhatsApp dapur / grup pengelola"
             >
               {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copied ? 'Tersalin!' : 'Salin Teks Rekap (WA)'}</span>
+              <span>{copied ? 'Tersalin!' : copyError ? 'Gagal Salin' : 'Salin Teks Rekap (WA)'}</span>
             </button>
 
             {/* Print Summary Button */}

@@ -29,10 +29,12 @@ import {
   Layers,
   Smartphone,
   Edit3,
-  CheckSquare
+  CheckSquare,
+  RotateCcw
 } from 'lucide-react';
 import { OrderData, MenuItem, AppSettings, OrderStatus } from '../types';
-import { formatRupiah, createWhatsAppUrl } from '../utils/whatsapp';
+import { formatRupiah, createWhatsAppUrl, openExternalUrl } from '../utils/whatsapp';
+import { formatDateTimeId } from '../utils/date';
 import { ThermalReceiptModal } from './ThermalReceiptModal';
 import { CashierReceiptModal } from './CashierReceiptModal';
 import { FinancialReportModal } from './FinancialReportModal';
@@ -248,6 +250,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [orderToDelete, setOrderToDelete] = useState<OrderData | null>(null);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [showResetStockConfirm, setShowResetStockConfirm] = useState<boolean>(false);
+  const [isResettingStock, setIsResettingStock] = useState<boolean>(false);
 
   // Settings form state
   const [waNumber, setWaNumber] = useState(settings.adminWaNumber);
@@ -257,9 +261,28 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [qrisUrl, setQrisUrl] = useState(settings.qrisImageUrl);
   const [scriptUrl, setScriptUrl] = useState(settings.appsScriptUrl);
   const [adminUsername, setAdminUsername] = useState(settings.adminUsername || 'admin');
-  const [adminPassword, setAdminPassword] = useState(settings.adminPassword || 'dimsumanyu123');
-  const [adminPin, setAdminPin] = useState(settings.adminPin || '123456');
+  const [adminPassword, setAdminPassword] = useState('');
+  const [adminPin, setAdminPin] = useState('');
   const [saveSuccess, setSaveSuccess] = useState(false);
+
+  // Sync non-secret store settings when loaded/updated from server
+  useEffect(() => {
+    setWaNumber(settings.adminWaNumber || '');
+    setBankName(settings.bankName || '');
+    setBankAccount(settings.bankAccount || '');
+    setBankHolder(settings.bankHolder || '');
+    setQrisUrl(settings.qrisImageUrl || '');
+    setScriptUrl(settings.appsScriptUrl || '');
+    setAdminUsername(settings.adminUsername || 'admin');
+  }, [
+    settings.adminWaNumber,
+    settings.bankName,
+    settings.bankAccount,
+    settings.bankHolder,
+    settings.qrisImageUrl,
+    settings.appsScriptUrl,
+    settings.adminUsername,
+  ]);
 
   // AdminUsers live sheet test state
   const [isTestingSheet, setIsTestingSheet] = useState(false);
@@ -516,7 +539,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    await onUpdateSettings({
+    const payload: Partial<AppSettings> = {
       adminWaNumber: waNumber,
       bankName,
       bankAccount,
@@ -524,9 +547,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       qrisImageUrl: qrisUrl,
       appsScriptUrl: scriptUrl,
       adminUsername,
-      adminPassword,
-      adminPin,
-    });
+    };
+    if (adminPassword.trim()) {
+      payload.adminPassword = adminPassword.trim();
+    }
+    if (adminPin.trim()) {
+      payload.adminPin = adminPin.trim();
+    }
+    await onUpdateSettings(payload);
+    setAdminPassword('');
+    setAdminPin('');
     setSaveSuccess(true);
     setTimeout(() => setSaveSuccess(false), 3000);
   };
@@ -1141,7 +1171,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           #{order.id}
                         </span>
                         <span className="text-[11px] text-stone-500">
-                          {new Date(order.createdAt).toLocaleString('id-ID')}
+                          {formatDateTimeId(order.createdAt, order.id)}
                         </span>
                       </div>
 
@@ -1153,7 +1183,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             type="button"
                             onClick={() => setOrderForReceipt(order)}
                             className="inline-flex items-center gap-1 bg-blue-50 hover:bg-blue-100 text-blue-700 text-[10px] font-extrabold px-2 py-0.5 rounded-full border border-blue-200 transition cursor-pointer"
-                            title={`Telah dicetak ${order.printCount}x. Terakhir: ${order.lastPrintedAt ? new Date(order.lastPrintedAt).toLocaleString('id-ID') : '-'}`}
+                            title={`Telah dicetak ${order.printCount}x. Terakhir: ${order.lastPrintedAt ? formatDateTimeId(order.lastPrintedAt) : '-'}`}
                           >
                             <Printer className="w-3 h-3 text-blue-600" />
                             <span>Tercetak ({order.printCount}x)</span>
@@ -1355,7 +1385,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 } else {
                                   msg += `Pesanan Anda saat ini berstatus: *${order.status}*.`;
                                 }
-                                window.open(createWhatsAppUrl(order.phone, msg), '_blank');
+                                openExternalUrl(createWhatsAppUrl(order.phone, msg));
                               }}
                               className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1.5 rounded-xl transition cursor-pointer"
                               title="Kirim pesan status ke WA pelanggan"
@@ -1454,7 +1484,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               )}
               <button
                 type="button"
-                onClick={onResetMenu}
+                onClick={() => setShowResetStockConfirm(true)}
                 className="text-stone-500 hover:text-stone-800 text-xs font-bold border border-stone-200 px-3 py-1.5 rounded-xl transition cursor-pointer"
               >
                 Reset ke Menu Awal
@@ -1709,27 +1739,29 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                 <div>
                   <label className="block text-[11px] font-bold text-stone-700 mb-1">
-                    Password Admin
+                    Password Admin Baru
                   </label>
                   <input
-                    type="text"
+                    type="password"
                     value={adminPassword}
                     onChange={(e) => setAdminPassword(e.target.value)}
-                    placeholder="dimsumanyu123"
+                    placeholder="Kosongkan jika tidak diubah"
+                    autoComplete="new-password"
                     className="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 focus:border-red-600 outline-none text-xs font-mono"
                   />
                 </div>
 
                 <div>
                   <label className="block text-[11px] font-bold text-stone-700 mb-1">
-                    PIN Cepat Pengelola
+                    PIN Cepat Baru
                   </label>
                   <input
-                    type="text"
+                    type="password"
                     maxLength={10}
                     value={adminPin}
                     onChange={(e) => setAdminPin(e.target.value)}
-                    placeholder="290501"
+                    placeholder="Kosongkan jika tidak diubah"
+                    autoComplete="new-password"
                     className="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 focus:border-red-600 outline-none text-xs font-mono tracking-widest text-center"
                   />
                 </div>
@@ -2023,6 +2055,54 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           }}
           onResetMenu={onResetMenu}
         />
+      )}
+
+      {/* ↺ MODAL KONFIRMASI RESET MENU DARI TAB STOK */}
+      {showResetStockConfirm && (
+        <div className="fixed inset-0 z-50 bg-stone-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
+          <div className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-stone-200 space-y-4 animate-in zoom-in-95 duration-150">
+            <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto shadow-xs">
+              <RotateCcw className="w-6 h-6" />
+            </div>
+
+            <div className="text-center space-y-1.5">
+              <h3 className="font-black text-stone-900 text-base">
+                Reset ke Menu Awal?
+              </h3>
+              <p className="text-xs text-stone-600 leading-relaxed">
+                Daftar menu akan dikembalikan ke data awal. Perubahan menu lokal Anda akan diganti.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 pt-2">
+              <button
+                type="button"
+                disabled={isResettingStock}
+                onClick={() => setShowResetStockConfirm(false)}
+                className="flex-1 py-2.5 rounded-xl border border-stone-200 text-stone-700 font-bold text-xs hover:bg-stone-50 transition cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={isResettingStock}
+                onClick={async () => {
+                  setIsResettingStock(true);
+                  try {
+                    await onResetMenu();
+                    setShowResetStockConfirm(false);
+                  } finally {
+                    setIsResettingStock(false);
+                  }
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-black text-xs shadow-md transition cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5 active:scale-95"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{isResettingStock ? 'Mereset...' : 'Ya, Reset Menu'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

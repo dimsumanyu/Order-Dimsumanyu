@@ -63,9 +63,10 @@ export function convertImageToRaster(
     img.crossOrigin = 'anonymous';
     img.onload = () => {
       try {
-        // Ensure width is a multiple of 8
+        // Ensure width is a multiple of 8 and avoid divide-by-zero / NaN height
+        if (!img.naturalWidth || !img.naturalHeight) return resolve(null);
         const width = Math.floor(targetWidthDots / 8) * 8;
-        const height = Math.round((img.naturalHeight / img.naturalWidth) * width);
+        const height = Math.max(1, Math.round((img.naturalHeight / img.naturalWidth) * width));
 
         const canvas = document.createElement('canvas');
         canvas.width = width;
@@ -353,12 +354,19 @@ export async function sendBluetoothEscPos(data: Uint8Array): Promise<boolean> {
   }
 
   const CHUNK_SIZE = 64;
+  const props = activeBluetoothCharacteristic.properties;
   for (let i = 0; i < data.length; i += CHUNK_SIZE) {
     const chunk = data.slice(i, i + CHUNK_SIZE);
-    if (activeBluetoothCharacteristic.writeValueWithoutResponse) {
+    if (props?.writeWithoutResponse && activeBluetoothCharacteristic.writeValueWithoutResponse) {
+      await activeBluetoothCharacteristic.writeValueWithoutResponse(chunk);
+    } else if (props?.write && activeBluetoothCharacteristic.writeValueWithResponse) {
+      await activeBluetoothCharacteristic.writeValueWithResponse(chunk);
+    } else if (activeBluetoothCharacteristic.writeValue) {
+      await activeBluetoothCharacteristic.writeValue(chunk);
+    } else if (activeBluetoothCharacteristic.writeValueWithoutResponse) {
       await activeBluetoothCharacteristic.writeValueWithoutResponse(chunk);
     } else {
-      await activeBluetoothCharacteristic.writeValue(chunk);
+      return false;
     }
     // tiny delay for printer queue
     await new Promise((r) => setTimeout(r, 20));
@@ -370,8 +378,13 @@ export async function sendBluetoothEscPos(data: Uint8Array): Promise<boolean> {
 // RawBT can connect to any Bluetooth, USB, or WiFi thermal printer in Indonesia without OS pairing!
 export function createRawBtUrl(rawText: string): string {
   try {
-    // UTF-8 base64 encoding
-    const encoded = btoa(unescape(encodeURIComponent(rawText)));
+    // UTF-8 safe base64 encoding without deprecated unescape()
+    const bytes = new TextEncoder().encode(rawText);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i++) {
+      binary += String.fromCharCode(bytes[i]);
+    }
+    const encoded = btoa(binary);
     return `intent:base64,${encoded}#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;S.browser_fallback_url=https://play.google.com/store/apps/details?id=ru.a402d.rawbtprinter;end;`;
   } catch {
     return `rawbt:${encodeURIComponent(rawText)}`;

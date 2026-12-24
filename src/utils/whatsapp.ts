@@ -64,7 +64,34 @@ export function generateWhatsAppMessage(order: OrderData): string {
   return message;
 }
 
+export function normalizeIndonesianPhone(phone: string): string {
+  const digits = String(phone || '').replace(/[^0-9]/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('0')) {
+    return '62' + digits.slice(1);
+  }
+  if (digits.startsWith('8')) {
+    return '62' + digits;
+  }
+  return digits;
+}
+
 export function createWhatsAppUrl(phone: string, message: string): string {
-  const cleanPhone = phone.replace(/[^0-9]/g, '');
+  const cleanPhone = normalizeIndonesianPhone(phone);
   return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
+}
+
+export function openExternalUrl(url: string): void {
+  if (!url || typeof document === 'undefined') return;
+  try {
+    const a = document.createElement('a');
+    a.href = url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  } catch {
+    // Silent fallback if browser blocks navigation
+  }
 }

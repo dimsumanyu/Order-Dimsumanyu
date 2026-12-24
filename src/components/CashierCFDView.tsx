@@ -408,15 +408,15 @@ export const CashierCFDView: React.FC<CashierCFDViewProps> = ({
     const chronological = [...todayCfdOrders]
       .filter((o) => o.status !== 'Dibatalkan')
       .sort((a, b) => {
-        const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-        const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        const ta = parseCfdDateSafe(a.createdAt, a.id)?.getTime() || 0;
+        const tb = parseCfdDateSafe(b.createdAt, b.id)?.getTime() || 0;
         if (ta !== tb) return ta - tb;
         return a.id.localeCompare(b.id);
       });
 
     let runningAfterReset = 0;
     for (const ord of chronological) {
-      const ordTime = ord.createdAt ? new Date(ord.createdAt).getTime() : 0;
+      const ordTime = parseCfdDateSafe(ord.createdAt, ord.id)?.getTime() || 0;
       const explicitSeq = printedSeqMap[ord.id] || ord.cfdQueueNumber;
 
       if (resetTs > 0 && ordTime > 0 && ordTime < resetTs) {

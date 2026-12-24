@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { OrderData, AppSettings, MenuItem } from '../types';
 import { formatRupiah } from '../utils/whatsapp';
+import { formatDateTimeId } from '../utils/date';
 import {
   PrinterConfig,
   loadPrinterConfig,
@@ -255,7 +256,7 @@ export const CashierReceiptModal: React.FC<CashierReceiptModalProps> = ({
 
   if (!isOpen || !order) return null;
 
-  const orderDate = new Date(order.createdAt).toLocaleString('id-ID', {
+  const orderDate = formatDateTimeId(order.createdAt, order.id, {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
@@ -469,7 +470,10 @@ export const CashierReceiptModal: React.FC<CashierReceiptModalProps> = ({
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } catch {
-      alert('Gagal menyalin teks resi.');
+      setPrintFeedback({
+        type: 'error',
+        text: 'Gagal menyalin teks resi. Browser membatasi akses clipboard.',
+      });
     }
   };
 

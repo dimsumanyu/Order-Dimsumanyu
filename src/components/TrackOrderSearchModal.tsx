@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { OrderData, AppSettings } from '../types';
 import { formatRupiah, createWhatsAppUrl } from '../utils/whatsapp';
+import { parseDateSafe } from '../utils/date';
 
 interface TrackOrderSearchModalProps {
   isOpen: boolean;
@@ -38,6 +39,7 @@ export const TrackOrderSearchModal: React.FC<TrackOrderSearchModalProps> = ({
 }) => {
   const [query, setQuery] = useState('');
   const [hasSearched, setHasSearched] = useState(false);
+  const [confirmClearLocal, setConfirmClearLocal] = useState(false);
 
   if (!isOpen) return null;
 
@@ -47,7 +49,11 @@ export const TrackOrderSearchModal: React.FC<TrackOrderSearchModalProps> = ({
   // Filter orders that belong ONLY to this customer/device
   const myOrders = orders
     .filter((o) => myOrderIds.includes(o.id))
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    .sort((a, b) => {
+      const ta = parseDateSafe(a.createdAt, a.id)?.getTime() || 0;
+      const tb = parseDateSafe(b.createdAt, b.id)?.getTime() || 0;
+      return tb - ta;
+    });
 
   // Privacy-safe search: Require at least 4 chars for Order ID or 5 digits for phone number
   // Never expose stranger orders via single-character or generic name guessing
@@ -97,19 +103,16 @@ export const TrackOrderSearchModal: React.FC<TrackOrderSearchModalProps> = ({
     }
   };
 
-  const formatDate = (isoString: string) => {
-    try {
-      const d = new Date(isoString);
-      return d.toLocaleDateString('id-ID', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-    } catch {
-      return isoString;
-    }
+  const formatDate = (isoString: string, fallbackId?: string) => {
+    const d = parseDateSafe(isoString, fallbackId);
+    if (!d) return isoString || '-';
+    return d.toLocaleDateString('id-ID', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
   };
 
   return (
@@ -263,19 +266,37 @@ export const TrackOrderSearchModal: React.FC<TrackOrderSearchModalProps> = ({
               </p>
 
               {myOrders.length > 0 && onClearMyOrders && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (confirm('Hapus riwayat pesanan lokal dari perangkat ini? (Data di database admin tetap aman)')) {
-                      onClearMyOrders();
-                    }
-                  }}
-                  className="text-[10px] text-stone-400 hover:text-red-600 flex items-center gap-1 transition cursor-pointer"
-                  title="Hapus riwayat dari perangkat ini"
-                >
-                  <Trash2 className="w-3 h-3" />
-                  <span>Bersihkan</span>
-                </button>
+                confirmClearLocal ? (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClearMyOrders();
+                        setConfirmClearLocal(false);
+                      }}
+                      className="text-[10px] font-bold bg-red-600 hover:bg-red-700 text-white px-2 py-0.5 rounded-md cursor-pointer"
+                    >
+                      Ya, Hapus
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearLocal(false)}
+                      className="text-[10px] font-bold bg-stone-200 hover:bg-stone-300 text-stone-700 px-2 py-0.5 rounded-md cursor-pointer"
+                    >
+                      Batal
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearLocal(true)}
+                    className="text-[10px] text-stone-400 hover:text-red-600 flex items-center gap-1 transition cursor-pointer"
+                    title="Hapus riwayat dari perangkat ini (data di database admin tetap aman)"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    <span>Bersihkan</span>
+                  </button>
+                )
               )}
             </div>
 

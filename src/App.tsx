@@ -450,6 +450,19 @@ const mergeRemoteOrdersWithLocal = (
   const [isRefreshingOrders, setIsRefreshingOrders] = useState<boolean>(false);
   const [sheetsScriptNeedsUpdate, setSheetsScriptNeedsUpdate] = useState<boolean>(false);
   const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
+  const [appToast, setAppToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
+  const toastTimerRef = React.useRef<number | null>(null);
+
+  const showToast = (message: string, type: 'success' | 'error' | 'info' = 'info') => {
+    setAppToast({ message, type });
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setAppToast(null);
+      toastTimerRef.current = null;
+    }, 4000);
+  };
 
   // Helper to ensure all order items have accurate unit prices, normalized clean names & subtotals
   const enrichOrdersWithMenuPricing = (ordersList: OrderData[], currentMenu: MenuItem[]): OrderData[] => {
@@ -1151,7 +1164,7 @@ const mergeRemoteOrdersWithLocal = (
 
   const handleProceedToStep2 = () => {
     if (cartItemCount === 0) {
-      alert('Silakan pilih minimal 1 menu sebelum melanjutkan!');
+      showToast('Silakan pilih minimal 1 menu sebelum melanjutkan!', 'error');
       return;
     }
     setCurrentStep(2);
@@ -1246,9 +1259,13 @@ const mergeRemoteOrdersWithLocal = (
       };
 
       // 1. ALWAYS dispatch order directly to Google Apps Script (Single Cloud Source of Truth)
-      await sendDirectToAppsScript(finalOrder);
-      finalOrder.syncedToSheets = true;
-      finalOrder.sheetsSyncTimestamp = new Date().toISOString();
+      const directSynced = await sendDirectToAppsScript(finalOrder);
+      if (directSynced) {
+        finalOrder.syncedToSheets = true;
+        finalOrder.sheetsSyncTimestamp = new Date().toISOString();
+      } else {
+        finalOrder.syncedToSheets = false;
+      }
 
       // 2. Also notify Node backend if running in fullstack mode
       try {
@@ -1285,7 +1302,7 @@ const mergeRemoteOrdersWithLocal = (
       setCurrentStep(1);
     } catch (err: any) {
       console.error('Submit order error:', err);
-      alert('Terjadi kendala saat memproses pesanan: ' + (err.message || 'Silakan coba lagi.'));
+      showToast('Terjadi kendala saat memproses pesanan: ' + (err.message || 'Silakan coba lagi.'), 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -1375,7 +1392,7 @@ const mergeRemoteOrdersWithLocal = (
         }
       }
     } catch (err: any) {
-      alert('Gagal mengubah status: ' + err.message);
+      showToast('Gagal mengubah status: ' + err.message, 'error');
     }
   };
 
@@ -1409,7 +1426,7 @@ const mergeRemoteOrdersWithLocal = (
         sendDirectToAppsScript(updatedOrder);
       }
     } catch (err: any) {
-      alert('Gagal memperbarui pesanan: ' + err.message);
+      showToast('Gagal memperbarui pesanan: ' + err.message, 'error');
     }
   };
 
@@ -1455,7 +1472,7 @@ const mergeRemoteOrdersWithLocal = (
         }
       }
     } catch (err: any) {
-      alert('Gagal mengubah status massal: ' + err.message);
+      showToast('Gagal mengubah status massal: ' + err.message, 'error');
     }
   };
 
@@ -1486,17 +1503,24 @@ const mergeRemoteOrdersWithLocal = (
 
       // Fallback: direct browser sync
       if (!synced) {
-        await sendDirectToAppsScript(order);
-        setOrders(prev => {
-          const updated = prev.map(o => o.id === id ? { ...o, syncedToSheets: true, sheetsSyncTimestamp: new Date().toISOString() } : o);
-          localStorage.setItem('dimsumanyu_orders', JSON.stringify(updated));
-          return updated;
-        });
+        const directOk = await sendDirectToAppsScript(order);
+        if (directOk) {
+          setOrders(prev => {
+            const updated = prev.map(o => o.id === id ? { ...o, syncedToSheets: true, sheetsSyncTimestamp: new Date().toISOString() } : o);
+            localStorage.setItem('dimsumanyu_orders', JSON.stringify(updated));
+            return updated;
+          });
+          synced = true;
+        }
       }
 
-      alert('✅ Pesanan #' + id + ' berhasil dikirim ke Google Sheets!');
+      if (synced) {
+        showToast(`Pesanan #${id} berhasil dikirim ke Google Sheets!`, 'success');
+      } else {
+        showToast(`Gagal mengirim pesanan #${id} ke Google Sheets. Periksa koneksi atau webhook.`, 'error');
+      }
     } catch (err: any) {
-      alert('Gagal sync: ' + err.message);
+      showToast('Gagal sync: ' + err.message, 'error');
     }
   };
 
@@ -1504,19 +1528,39 @@ const mergeRemoteOrdersWithLocal = (
     setIsSyncing(true);
     try {
       const unsynced = orders.filter(o => !o.syncedToSheets);
+      const succeededIds = new Set<string>();
       for (const ord of unsynced) {
-        await sendDirectToAppsScript(ord);
+        const ok = await sendDirectToAppsScript(ord);
+        if (ok) {
+          succeededIds.add(ord.id);
+        }
       }
 
-      setOrders(prev => {
-        const updated = prev.map(o => ({ ...o, syncedToSheets: true, sheetsSyncTimestamp: new Date().toISOString() }));
-        localStorage.setItem('dimsumanyu_orders', JSON.stringify(updated));
-        return updated;
-      });
+      if (succeededIds.size > 0) {
+        const syncTs = new Date().toISOString();
+        setOrders(prev => {
+          const updated = prev.map(o =>
+            succeededIds.has(o.id)
+              ? { ...o, syncedToSheets: true, sheetsSyncTimestamp: syncTs }
+              : o
+          );
+          localStorage.setItem('dimsumanyu_orders', JSON.stringify(updated));
+          return updated;
+        });
+      }
 
-      alert(`Sinkronisasi selesai! Seluruh ${unsynced.length} pesanan telah dikirim ke Google Sheets.`);
+      if (unsynced.length === 0) {
+        showToast('Semua pesanan sudah tersinkron dengan Google Sheets.', 'info');
+      } else if (succeededIds.size === unsynced.length) {
+        showToast(`Sinkronisasi selesai! Seluruh ${succeededIds.size} pesanan berhasil dikirim.`, 'success');
+      } else {
+        showToast(
+          `${succeededIds.size} dari ${unsynced.length} pesanan berhasil dikirim. Sisanya gagal disinkronkan.`,
+          succeededIds.size > 0 ? 'info' : 'error'
+        );
+      }
     } catch (err: any) {
-      alert('Gagal sync all: ' + err.message);
+      showToast('Gagal sync all: ' + err.message, 'error');
     } finally {
       setIsSyncing(false);
     }
@@ -1561,21 +1605,20 @@ const mergeRemoteOrdersWithLocal = (
         } catch {}
       }
     } catch (err: any) {
-      alert('Gagal mengubah status menu: ' + err.message);
+      showToast('Gagal mengubah status menu: ' + err.message, 'error');
     }
   };
 
   const handleResetMenu = async () => {
-    if (!confirm('Kembalikan daftar menu ke default awal database spreadsheet?')) return;
     try {
       setMenuItems(INITIAL_MENU);
       localStorage.setItem('dimsumanyu_menu', JSON.stringify(INITIAL_MENU));
       try {
         await fetch('/api/menu/reset', { method: 'POST' });
       } catch {}
-      alert('Menu berhasil di-reset!');
+      showToast('Menu berhasil di-reset ke data awal!', 'success');
     } catch (err: any) {
-      alert('Gagal reset menu: ' + err.message);
+      showToast('Gagal reset menu: ' + err.message, 'error');
     }
   };
 
@@ -1635,7 +1678,7 @@ const mergeRemoteOrdersWithLocal = (
         }
       }
     } catch (err: any) {
-      alert('Gagal menyimpan menu: ' + err.message);
+      showToast('Gagal menyimpan menu: ' + err.message, 'error');
     }
   };
 
@@ -1672,7 +1715,7 @@ const mergeRemoteOrdersWithLocal = (
         } catch {}
       }
     } catch (err: any) {
-      alert('Gagal menghapus menu: ' + err.message);
+      showToast('Gagal menghapus menu: ' + err.message, 'error');
     }
   };
 
@@ -1717,7 +1760,7 @@ const mergeRemoteOrdersWithLocal = (
         } catch {}
       }
     } catch (err: any) {
-      alert('Gagal mengubah status best seller: ' + err.message);
+      showToast('Gagal mengubah status best seller: ' + err.message, 'error');
     }
   };
 
@@ -1737,7 +1780,7 @@ const mergeRemoteOrdersWithLocal = (
         });
       } catch {}
     } catch (err: any) {
-      alert('Gagal menyimpan pengaturan: ' + err.message);
+      showToast('Gagal menyimpan pengaturan: ' + err.message, 'error');
     }
   };
 
@@ -2250,6 +2293,31 @@ const mergeRemoteOrdersWithLocal = (
         isOpen={showPWAInstallModal}
         onClose={() => setShowPWAInstallModal(false)}
       />
+
+      {/* Floating App Toast Banner */}
+      {appToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed top-4 left-1/2 -translate-x-1/2 z-[100] max-w-[92vw] sm:max-w-md px-4 py-2.5 rounded-2xl shadow-2xl border text-xs font-bold flex items-center gap-2.5 animate-in fade-in slide-in-from-top-2 duration-150 ${
+            appToast.type === 'success'
+              ? 'bg-emerald-900 text-white border-emerald-700'
+              : appToast.type === 'error'
+              ? 'bg-red-900 text-white border-red-700'
+              : 'bg-stone-900 text-white border-stone-700'
+          }`}
+        >
+          <span className="leading-snug">{appToast.message}</span>
+          <button
+            type="button"
+            onClick={() => setAppToast(null)}
+            className="text-white/70 hover:text-white p-0.5 rounded cursor-pointer shrink-0"
+            aria-label="Tutup notifikasi"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Offline Status Alert Banner */}
       <OfflineIndicator />
