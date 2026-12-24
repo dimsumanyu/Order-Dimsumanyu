@@ -922,27 +922,18 @@ const mergeRemoteOrdersWithLocal = (
     }
   };
 
-  // Real-time synchronization across all devices (iPhone 13, iPhone 15, desktop, etc.)
+  // Initial data load and one-time URL parameter/hash shortcut check (run only on mount)
   useEffect(() => {
     fetchData();
 
-    // Auto-poll orders: every 7 seconds when Admin or Cashier view is active, every 30 seconds when in customer view
-    const intervalTime = activeView === 'admin' || activeView === 'cashier' ? 7000 : 30000;
-    const interval = setInterval(() => {
-      fetchOrdersOnly();
-    }, intervalTime);
-
-    // Refresh immediately when tab gains focus or mobile device is unlocked
-    const handleFocus = () => {
-      fetchOrdersOnly();
-    };
-    window.addEventListener('focus', handleFocus);
-    document.addEventListener('visibilitychange', handleFocus);
-
-    // Check URL parameters or initial hash for admin/cashier shortcut
     const params = new URLSearchParams(window.location.search);
     const initialHash = window.location.hash.toLowerCase();
-    if (params.get('view') === 'cashier' || params.get('mode') === 'cashier' || initialHash === '#cashier' || initialHash === '#kasir') {
+    if (
+      params.get('view') === 'cashier' ||
+      params.get('mode') === 'cashier' ||
+      initialHash === '#cashier' ||
+      initialHash === '#kasir'
+    ) {
       const isAuth = localStorage.getItem('dimsumanyu_admin_session') === 'authenticated';
       if (isAuth) {
         setIsAdminLoggedIn(true);
@@ -954,7 +945,11 @@ const mergeRemoteOrdersWithLocal = (
         setPendingPostLoginView('cashier');
         setShowLoginModal(true);
       }
-    } else if (params.get('admin') === 'true' || params.get('mode') === 'admin' || initialHash === '#admin') {
+    } else if (
+      params.get('admin') === 'true' ||
+      params.get('mode') === 'admin' ||
+      initialHash === '#admin'
+    ) {
       const isAuth = localStorage.getItem('dimsumanyu_admin_session') === 'authenticated';
       if (isAuth) {
         setIsAdminLoggedIn(true);
@@ -977,6 +972,22 @@ const mergeRemoteOrdersWithLocal = (
         setShowTrackingModal(true);
       }
     }
+  }, []);
+
+  // Real-time synchronization across all devices (iPhone 13, iPhone 15, desktop, etc.)
+  useEffect(() => {
+    // Auto-poll orders: every 7 seconds when Admin or Cashier view is active, every 30 seconds when in customer view
+    const intervalTime = activeView === 'admin' || activeView === 'cashier' ? 7000 : 30000;
+    const interval = setInterval(() => {
+      fetchOrdersOnly();
+    }, intervalTime);
+
+    // Refresh immediately when tab gains focus or mobile device is unlocked
+    const handleFocus = () => {
+      fetchOrdersOnly();
+    };
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleFocus);
 
     return () => {
       clearInterval(interval);
