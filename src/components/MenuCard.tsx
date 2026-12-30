@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Plus, Minus, Flame, Eye, X, Check } from 'lucide-react';
 import { MenuItem } from '../types';
 import { formatRupiah } from '../utils/whatsapp';
@@ -37,6 +37,9 @@ function extractPortionText(nama: string): string {
 export const MenuCard: React.FC<MenuCardProps> = ({ item, quantity, onUpdateQty }) => {
   const [showDetailModal, setShowDetailModal] = useState<boolean>(false);
   const [imgError, setImgError] = useState<boolean>(false);
+  useEffect(() => {
+    setImgError(false);
+  }, [item.imageUrl]);
   const isAvailable = item.status === 'TERSEDIA';
   const visual = getCategoryVisual(item.kategori, item.nama);
   const portionText = extractPortionText(item.nama);
@@ -210,6 +213,7 @@ export const MenuCard: React.FC<MenuCardProps> = ({ item, quantity, onUpdateQty 
                 <img
                   src={item.imageUrl}
                   alt={item.nama}
+                  onError={() => setImgError(true)}
                   className="w-full h-full object-cover"
                 />
               ) : (

@@ -110,6 +110,7 @@ export const MenuEditorModal: React.FC<MenuEditorModalProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [imageNotice, setImageNotice] = useState<string | null>(null);
+  const [failedThumbUrls, setFailedThumbUrls] = useState<Record<string, boolean>>({});
 
   // Delete confirmation modal state
   const [itemToDelete, setItemToDelete] = useState<MenuItem | null>(null);
@@ -214,7 +215,7 @@ export const MenuEditorModal: React.FC<MenuEditorModalProps> = ({
       status: formStatus,
       keterangan: cleanKeterangan,
       isBestSeller: formIsBestSeller,
-      imageUrl: formImageUrl.trim() || undefined,
+      imageUrl: formImageUrl.trim(),
     };
 
     setIsSaving(true);
@@ -351,10 +352,11 @@ export const MenuEditorModal: React.FC<MenuEditorModalProps> = ({
                 {/* Left: Thumbnail & Info */}
                 <div className="flex items-start gap-3 flex-1 min-w-0">
                   <div className="w-12 h-12 rounded-xl bg-stone-100 border border-stone-200 overflow-hidden flex items-center justify-center shrink-0">
-                    {item.imageUrl ? (
+                    {item.imageUrl && !failedThumbUrls[item.imageUrl] ? (
                       <img
                         src={item.imageUrl}
                         alt={item.nama}
+                        onError={() => setFailedThumbUrls(prev => ({ ...prev, [item.imageUrl!]: true }))}
                         className="w-full h-full object-cover"
                       />
                     ) : (
@@ -634,12 +636,13 @@ export const MenuEditorModal: React.FC<MenuEditorModalProps> = ({
                       disabled={isUploadingImage}
                       className="hidden"
                       onChange={async (e) => {
-                        const file = e.target.files?.[0];
+                        const inputEl = e.currentTarget;
+                        const file = inputEl.files?.[0];
                         if (!file) return;
                         setIsUploadingImage(true);
                         try {
                           const compressed = await compressImageFile(file, 600, 0.82);
-                          // Unggah ke backend server agar menjadi URL file gambar publik yang ringan
+                          // Unggah ke backend server agar menjadi URL file gambar yang ringan
                           let uploadedUrl = compressed;
                           try {
                             const res = await fetch('/api/menu/upload-image', {
@@ -652,12 +655,8 @@ export const MenuEditorModal: React.FC<MenuEditorModalProps> = ({
                             });
                             if (res.ok) {
                               const data = await res.json();
-                              if (data && data.success && data.url) {
-                                let fullUrl = data.url;
-                                if (fullUrl.startsWith('/uploads/')) {
-                                  fullUrl = window.location.origin + fullUrl;
-                                }
-                                uploadedUrl = fullUrl;
+                              if (data && data.success && (data.localUrl || data.url)) {
+                                uploadedUrl = data.localUrl || data.url;
                               }
                             }
                           } catch {}
@@ -667,6 +666,7 @@ export const MenuEditorModal: React.FC<MenuEditorModalProps> = ({
                           setImageNotice('Gagal memproses file foto. Coba pilih gambar lain.');
                         } finally {
                           setIsUploadingImage(false);
+                          inputEl.value = '';
                         }
                       }}
                     />
@@ -680,7 +680,8 @@ export const MenuEditorModal: React.FC<MenuEditorModalProps> = ({
                     <span>Atau tempel link URL foto langsung:</span>
                   </div>
                   <input
-                    type="url"
+                    type="text"
+                    inputMode="url"
                     value={formImageUrl.startsWith('data:') ? '' : formImageUrl}
                     onChange={(e) => setFormImageUrl(e.target.value)}
                     placeholder="https://contoh-gambar.com/dimsum.jpg atau Google Drive"

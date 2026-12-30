@@ -853,6 +853,9 @@ function getMenuFromSheet() {
     if (rawKet.toUpperCase() === 'BEST SELLER') {
       rawKet = '';
     }
+    var rawBest = colMap.bestSeller !== -1 ? String(r[colMap.bestSeller] || '').trim().toUpperCase() : '';
+    var isBest = (rawBest === 'YA' || rawBest === 'YES' || rawBest === 'TRUE' || rawBest === '1' || rawBest === 'BEST SELLER');
+    var img = colMap.imageUrl !== -1 ? String(r[colMap.imageUrl] || '').trim() : '';
     
     list.push({
       id: rawId,

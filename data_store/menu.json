@@ -6,7 +6,8 @@
     "harga": 25000,
     "status": "TERSEDIA",
     "keterangan": "",
-    "isBestSeller": false
+    "isBestSeller": false,
+    "originalNama": "KUKUS ORIGINAL ISI 6 PCS"
   },
   {
     "id": "menu-2",

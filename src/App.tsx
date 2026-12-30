@@ -147,6 +147,101 @@ export function cleanAndSanitizeMenuList(list: MenuItem[]): MenuItem[] {
   return sanitized.length > 0 ? sanitized : INITIAL_MENU;
 }
 
+const MENU_IMAGES_KEY = 'dimsumanyu_menu_images';
+
+function normalizeMenuImageKey(name: string): string {
+  return String(name || '').trim().toLowerCase();
+}
+
+function loadMenuImageOverrides(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(MENU_IMAGES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function persistMenuImageOverrides(map: Record<string, string>) {
+  try {
+    localStorage.setItem(MENU_IMAGES_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+function saveMenuImageOverride(nama: string, imageUrl: string | undefined, originalNama?: string) {
+  const map = loadMenuImageOverrides();
+  if (originalNama) {
+    const oldKey = normalizeMenuImageKey(originalNama);
+    const newKey = normalizeMenuImageKey(nama);
+    if (oldKey && oldKey !== newKey) delete map[oldKey];
+  }
+  const key = normalizeMenuImageKey(nama);
+  if (!key) return;
+  map[key] = typeof imageUrl === 'string' ? imageUrl.trim() : '';
+  persistMenuImageOverrides(map);
+}
+
+function removeMenuImageOverride(nama: string) {
+  const key = normalizeMenuImageKey(nama);
+  if (!key) return;
+  const map = loadMenuImageOverrides();
+  if (key in map) {
+    delete map[key];
+    persistMenuImageOverrides(map);
+  }
+}
+
+function mergeMenuWithImages(
+  incoming: MenuItem[],
+  fallbackLists: Array<MenuItem[] | undefined | null>
+): MenuItem[] {
+  const overrides = loadMenuImageOverrides();
+  let overridesDirty = false;
+
+  const findFallbackImage = (item: MenuItem): string | undefined => {
+    const targetName = normalizeMenuImageKey(item.nama);
+    for (const list of fallbackLists) {
+      if (!Array.isArray(list)) continue;
+      const match = list.find(
+        m => m && (m.id === item.id || normalizeMenuImageKey(m.nama) === targetName)
+      );
+      const url = typeof match?.imageUrl === 'string' ? match.imageUrl.trim() : '';
+      if (url) return url;
+    }
+    return undefined;
+  };
+
+  const merged = incoming.map(item => {
+    const key = normalizeMenuImageKey(item.nama);
+    const incomingUrl = typeof item.imageUrl === 'string' ? item.imageUrl.trim() : '';
+
+    if (key && Object.prototype.hasOwnProperty.call(overrides, key)) {
+      const overrideVal = overrides[key];
+      // Once remote matches the local override, clean up the override so future remote edits take effect
+      if (incomingUrl === overrideVal) {
+        delete overrides[key];
+        overridesDirty = true;
+      }
+      return { ...item, imageUrl: overrideVal || undefined };
+    }
+
+    if (incomingUrl) {
+      return { ...item, imageUrl: incomingUrl };
+    }
+
+    const fallbackUrl = findFallbackImage(item);
+    return fallbackUrl ? { ...item, imageUrl: fallbackUrl } : { ...item, imageUrl: undefined };
+  });
+
+  if (overridesDirty) {
+    persistMenuImageOverrides(overrides);
+  }
+
+  return merged;
+}
+
 export default function App() {
   // Persisted Active View ('order' | 'admin' | 'cashier') across page reloads and browser refreshes
   const [activeView, setActiveView] = useState<'order' | 'admin' | 'cashier'>(() => {
@@ -822,13 +917,16 @@ const mergeRemoteOrdersWithLocal = (
         }
       }
 
-      // Also refresh menu from Google Sheets
+      // Also refresh menu from Google Sheets (preserving existing/uploaded photos when sheet omits imageUrl)
       const sheetMenu = await fetchDirectMenuFromGoogleSheets();
       if (sheetMenu && Array.isArray(sheetMenu) && sheetMenu.length > 0) {
-        setMenuItems(sheetMenu);
-        try {
-          localStorage.setItem('dimsumanyu_menu', JSON.stringify(sheetMenu));
-        } catch {}
+        setMenuItems(prev => {
+          const mergedMenu = mergeMenuWithImages(sheetMenu, [prev]);
+          try {
+            localStorage.setItem('dimsumanyu_menu', JSON.stringify(mergedMenu));
+          } catch {}
+          return mergedMenu;
+        });
       }
     } finally {
       setIsRefreshingOrders(false);
@@ -849,16 +947,25 @@ const mergeRemoteOrdersWithLocal = (
           .catch(() => null),
       ]);
 
-      // 2. Fetch menu from Google Sheets (Central Source of Truth)
+      // 2. Fetch menu from Google Sheets (Central Source of Truth), preserving photos from server/local if sheet lacks imageUrl
       const sheetMenu = await fetchDirectMenuFromGoogleSheets();
       if (sheetMenu && Array.isArray(sheetMenu) && sheetMenu.length > 0) {
-        setMenuItems(sheetMenu);
-        try {
-          localStorage.setItem('dimsumanyu_menu', JSON.stringify(sheetMenu));
-        } catch {}
-      } else if (resMenu?.menu) {
-        setMenuItems(resMenu.menu);
-        localStorage.setItem('dimsumanyu_menu', JSON.stringify(resMenu.menu));
+        setMenuItems(prev => {
+          const mergedMenu = mergeMenuWithImages(sheetMenu, [resMenu?.menu, prev]);
+          try {
+            localStorage.setItem('dimsumanyu_menu', JSON.stringify(mergedMenu));
+          } catch {}
+          return mergedMenu;
+        });
+      } else if (resMenu?.menu && Array.isArray(resMenu.menu)) {
+        const sanitizedServerMenu = cleanAndSanitizeMenuList(resMenu.menu);
+        setMenuItems(prev => {
+          const mergedMenu = mergeMenuWithImages(sanitizedServerMenu, [prev]);
+          try {
+            localStorage.setItem('dimsumanyu_menu', JSON.stringify(mergedMenu));
+          } catch {}
+          return mergedMenu;
+        });
       }
 
       // 2. Fetch server orders & tombstones + direct Google Sheets in parallel
@@ -1622,8 +1729,13 @@ const mergeRemoteOrdersWithLocal = (
 
   const handleResetMenu = async () => {
     try {
+      try {
+        localStorage.removeItem(MENU_IMAGES_KEY);
+      } catch {}
       setMenuItems(INITIAL_MENU);
-      localStorage.setItem('dimsumanyu_menu', JSON.stringify(INITIAL_MENU));
+      try {
+        localStorage.setItem('dimsumanyu_menu', JSON.stringify(INITIAL_MENU));
+      } catch {}
       try {
         await fetch('/api/menu/reset', { method: 'POST' });
       } catch {}
@@ -1634,8 +1746,18 @@ const mergeRemoteOrdersWithLocal = (
   };
 
   const handleSaveMenuItem = async (rawItem: MenuItem & { originalNama?: string }) => {
-    const item = cleanAndSanitizeMenuItem(rawItem);
+    const rawImageUrl = typeof rawItem.imageUrl === 'string' ? rawItem.imageUrl.trim() : undefined;
+    const item = cleanAndSanitizeMenuItem({
+      ...rawItem,
+      imageUrl: rawImageUrl ? rawImageUrl : undefined,
+    });
+    const imageUrlForSync = rawImageUrl === '' ? '' : item.imageUrl;
     try {
+      // Simpan override foto lokal agar tidak tertimpa saat sinkronisasi Google Sheets
+      if (rawImageUrl !== undefined) {
+        saveMenuImageOverride(item.nama, rawImageUrl, rawItem.originalNama);
+      }
+
       // 1. Optimistic local update
       setMenuItems(prev => {
         const index = prev.findIndex(m => m.id === item.id || (rawItem.originalNama && m.nama.toLowerCase() === rawItem.originalNama.toLowerCase()) || m.nama.toLowerCase() === item.nama.toLowerCase());
@@ -1646,7 +1768,9 @@ const mergeRemoteOrdersWithLocal = (
         } else {
           updated = [...prev, item];
         }
-        localStorage.setItem('dimsumanyu_menu', JSON.stringify(updated));
+        try {
+          localStorage.setItem('dimsumanyu_menu', JSON.stringify(updated));
+        } catch {}
         return updated;
       });
 
@@ -1656,15 +1780,40 @@ const mergeRemoteOrdersWithLocal = (
         const res = await fetch('/api/menu/save-item', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...item, originalNama: rawItem.originalNama }),
+          body: JSON.stringify({
+            ...item,
+            imageUrl: imageUrlForSync,
+            originalNama: rawItem.originalNama,
+          }),
         });
         if (res.ok) {
           const resData = await res.json();
           if (resData && resData.item) {
-            finalItem = resData.item;
+            const serverImg = typeof resData.item.imageUrl === 'string' ? resData.item.imageUrl.trim() : '';
+            finalItem = {
+              ...resData.item,
+              imageUrl: serverImg ? serverImg : (rawImageUrl === '' ? undefined : item.imageUrl),
+            };
+            if (serverImg || rawImageUrl === '') {
+              saveMenuImageOverride(finalItem.nama, finalItem.imageUrl ?? '', rawItem.originalNama);
+            }
             setMenuItems(prev => {
-              const next = prev.map(m => m.id === finalItem.id ? finalItem : m);
-              localStorage.setItem('dimsumanyu_menu', JSON.stringify(next));
+              const targetIdx = prev.findIndex(
+                m =>
+                  m.id === finalItem.id ||
+                  (rawItem.originalNama && m.nama.toLowerCase() === rawItem.originalNama.toLowerCase()) ||
+                  m.nama.toLowerCase() === finalItem.nama.toLowerCase()
+              );
+              let next: MenuItem[];
+              if (targetIdx >= 0) {
+                next = [...prev];
+                next[targetIdx] = finalItem;
+              } else {
+                next = [...prev, finalItem];
+              }
+              try {
+                localStorage.setItem('dimsumanyu_menu', JSON.stringify(next));
+              } catch {}
               return next;
             });
           }
@@ -1675,7 +1824,15 @@ const mergeRemoteOrdersWithLocal = (
       const targetUrl = settings.appsScriptUrl || INITIAL_SETTINGS.appsScriptUrl;
       if (targetUrl) {
         try {
-          const safeItemForSheets = { ...finalItem, originalNama: rawItem.originalNama || finalItem.nama };
+          const safeItemForSheets: MenuItem & { originalNama?: string } = {
+            ...finalItem,
+            imageUrl: rawImageUrl === '' ? '' : finalItem.imageUrl,
+            originalNama: rawItem.originalNama || finalItem.nama,
+          };
+          // Jika gambar berupa relative /uploads/..., ubah menjadi URL penuh hanya untuk Google Sheets
+          if (safeItemForSheets.imageUrl && safeItemForSheets.imageUrl.startsWith('/uploads/')) {
+            safeItemForSheets.imageUrl = window.location.origin + safeItemForSheets.imageUrl;
+          }
           // Jika gambar masih berupa base64 murni di browser, hapus dari query URL agar tidak error URI length
           if (safeItemForSheets.imageUrl && safeItemForSheets.imageUrl.startsWith('data:')) {
             delete safeItemForSheets.imageUrl;
@@ -1697,10 +1854,15 @@ const mergeRemoteOrdersWithLocal = (
     try {
       const targetItem = menuItems.find(m => m.id === id);
       const targetNama = targetItem ? targetItem.nama : id;
+      if (targetItem) {
+        removeMenuImageOverride(targetItem.nama);
+      }
 
       setMenuItems(prev => {
         const updated = prev.filter(m => m.id !== id);
-        localStorage.setItem('dimsumanyu_menu', JSON.stringify(updated));
+        try {
+          localStorage.setItem('dimsumanyu_menu', JSON.stringify(updated));
+        } catch {}
         return updated;
       });
 

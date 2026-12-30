@@ -567,7 +567,12 @@ async function startServer() {
       return res.status(400).json({ success: false, error: 'Data menu tidak valid' });
     }
 
-    // Jika gambar berupa data base64, simpan otomatis ke file disk agar menjadi URL publik permanen
+    const protocol = (req.headers['x-forwarded-proto'] as string) || req.protocol || 'https';
+    const host = req.get('host') || 'localhost:3000';
+    const origin = `${protocol}://${host}`;
+    const explicitClear = rawItem.imageUrl === '';
+
+    // Jika gambar berupa data base64, simpan otomatis ke file disk agar menjadi URL file gambar ringan
     if (rawItem.imageUrl && rawItem.imageUrl.startsWith('data:image/')) {
       try {
         const matches = rawItem.imageUrl.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/);
@@ -580,9 +585,7 @@ async function startServer() {
             const filePath = path.resolve(UPLOADS_DIR, savedName);
             if (filePath.startsWith(UPLOADS_DIR + path.sep)) {
               fs.writeFileSync(filePath, buffer);
-              const protocol = (req.headers['x-forwarded-proto'] as string) || req.protocol || 'https';
-              const host = req.get('host') || 'localhost:3000';
-              rawItem.imageUrl = `${protocol}://${host}/uploads/${savedName}`;
+              rawItem.imageUrl = `/uploads/${savedName}`;
             } else {
               rawItem.imageUrl = undefined;
             }
@@ -596,24 +599,46 @@ async function startServer() {
     }
 
     const item = sanitizeMenuItem(rawItem);
+    if (explicitClear) {
+      delete item.imageUrl;
+    } else if (typeof rawItem.imageUrl === 'string' && rawItem.imageUrl.trim()) {
+      item.imageUrl = rawItem.imageUrl.trim();
+    } else if (rawItem.imageUrl === undefined) {
+      delete item.imageUrl;
+    }
+
     const originalNama = rawItem.originalNama;
     const idx = menu.findIndex(m => m.id === item.id || (originalNama && m.nama.toLowerCase() === originalNama.toLowerCase()) || m.nama.toLowerCase() === item.nama.toLowerCase());
     if (idx >= 0) {
-      menu[idx] = { ...menu[idx], ...item };
+      const mergedItem: MenuItem = { ...menu[idx], ...item };
+      if (explicitClear) {
+        delete mergedItem.imageUrl;
+      } else if (!item.imageUrl && menu[idx].imageUrl) {
+        mergedItem.imageUrl = menu[idx].imageUrl;
+      }
+      menu[idx] = mergedItem;
     } else {
       menu.push(item);
     }
     saveJSON(MENU_FILE, menu);
 
+    const savedItem = idx >= 0 ? menu[idx] : item;
+    const relayItem: MenuItem = { ...savedItem };
+    if (explicitClear) {
+      relayItem.imageUrl = '';
+    } else if (relayItem.imageUrl && relayItem.imageUrl.startsWith('/uploads/')) {
+      relayItem.imageUrl = `${origin}${relayItem.imageUrl}`;
+    }
+
     // Relay ke Google Apps Script di backend (kirim payload lengkap item)
     const sheetSync = await relayMenuToAppsScript('saveMenuItem', {
-      id: item.nama,
-      nama: item.nama,
-      originalNama: originalNama || item.nama,
-      item
+      id: savedItem.nama,
+      nama: savedItem.nama,
+      originalNama: originalNama || savedItem.nama,
+      item: relayItem
     });
 
-    res.json({ success: true, menu, item, sheetSync });
+    res.json({ success: true, menu, item: savedItem, sheetSync });
   });
 
   app.delete('/api/menu/item/:id', async (req, res) => {
